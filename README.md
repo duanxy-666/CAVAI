@@ -7,8 +7,6 @@ CAVAI | CAD Validation AI
 
 3.Token管理：通过请求哈希检测重复输入与是否出现死循环；输出Token账本，记录API输入输出及命中率；建立断点续评的机制。
 
-代码目录：
-
 
 ```代码目录
 CAVAI/
