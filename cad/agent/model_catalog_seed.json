@@ -1,0 +1,93 @@
+{
+  "deepseek": {
+    "api": "https://api.deepseek.com",
+    "models": {
+      "deepseek-flash": {
+        "limit": {
+          "context": 1048576,
+          "output": 393216
+        },
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ]
+        },
+        "source": "https://raw.githubusercontent.com/anomalyco/models.dev/dev/providers/deepseek/models/deepseek-flash.toml"
+      },
+      "deepseek-v4-flash": {
+        "limit": {
+          "context": 1048576,
+          "output": 393216
+        },
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ]
+        },
+        "source": "https://raw.githubusercontent.com/anomalyco/models.dev/dev/providers/deepseek/models/deepseek-v4-flash.toml"
+      }
+    }
+  },
+  "openai": {
+    "api": "https://api.openai.com/v1",
+    "models": {
+      "gpt-5.4": {
+        "limit": {
+          "context": 1050000,
+          "output": 128000,
+          "input": 922000
+        },
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ]
+        },
+        "source": "https://raw.githubusercontent.com/anomalyco/models.dev/dev/providers/openai/models/gpt-5.4.toml"
+      }
+    }
+  },
+  "anthropic": {
+    "api": "https://api.anthropic.com/v1",
+    "models": {
+      "claude-sonnet-4-6": {
+        "limit": {
+          "context": 1000000,
+          "output": 128000
+        },
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ]
+        },
+        "source": "https://raw.githubusercontent.com/anomalyco/models.dev/dev/providers/anthropic/models/claude-sonnet-4-6.toml"
+      }
+    }
+  },
+  "google": {
+    "api": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "models": {
+      "gemini-3.1-pro-preview": {
+        "limit": {
+          "context": 1048576,
+          "output": 65536
+        },
+        "tool_call": true,
+        "modalities": {
+          "input": [
+            "text",
+            "image"
+          ]
+        },
+        "source": "https://raw.githubusercontent.com/anomalyco/models.dev/dev/providers/google/models/gemini-3.1-pro-preview.toml"
+      }
+    }
+  }
+}
