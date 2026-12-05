@@ -9,7 +9,8 @@ CAVAI | CAD Validation AI
 
 代码目录：
 
-代码目录：
+
+```代码目录
 CAVAI/
 ├── TOKEN_OPTIMIZATION_NOTES.md  ← Token 优化修改说明
 ├── run.py                       ← 本地启动入口
