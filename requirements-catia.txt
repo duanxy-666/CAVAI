@@ -1,0 +1,6 @@
+# Windows CATIA V5 + Python 3.9 (x64).
+pywin32>=306
+pycatia>=0.10.1,<1
+# OCP binds Open CASCADE and directly loads STEP, or STEP exported from CATIA.
+# Use a compatible py39 Windows wheel from PyPI/your installed version.
+cadquery-ocp>=7.7.2,<8

@@ -1,0 +1,63 @@
+CAVAI — Third-party notices
+
+Independently installed runtime dependencies include OpenAI Agents SDK,
+OpenAI Python, pycatia, pywin32, OCP, FastAPI, HTTPX and PyYAML.
+See requirements.txt and requirements-catia.txt. Their full source trees are
+not redistributed in this release.
+
+Bundled professional method documents retain individual SOURCE.json and
+LICENSE.upstream files. 
+These are documentation snapshots, not complete upstream software packages,
+and do not represent validated engineering solvers.
+Downloaded external scripts are never executed by the capability library.
+
+v0.7.6 adds independently installed tiktoken and tokenizers. Public DeepSeek
+tokenizer data is loaded from the pinned public repositories listed in
+ENGINEERING_SOURCES.md; no model weights or upstream executable code are bundled.
+
+v0.7.7 behavior references: LlamaIndex PromptHelper, OpenAI Agents SDK Runner,
+OpenCode v1.2.0 context compaction and tool truncation. URLs and adaptation
+boundaries are documented in ENGINEERING_SOURCES.md.
+
+v0.7.8 request-policy references:
+DeepSeek official Chat Completions max_tokens documentation:
+https://api-docs.deepseek.com/api/create-chat-completion/
+DeepSeek official context caching (matching unchanged input prefixes):
+https://api-docs.deepseek.com/guides/kv_cache/
+DeepSeek official Responses compatibility:
+https://api-docs.deepseek.com/guides/responses_api/
+OpenAI Agents SDK v0.8.4 native model interfaces:
+https://github.com/openai/openai-agents-python/tree/v0.8.4/src/agents/models
+DeepSeek Harness reference (native Messages adapter; not imported):
+https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/llm/llm-deepseek
+The DeepSeek request cap restores the original CAVAI request policy.
+Prefix retention is an independent implementation at the existing SDK
+input-filter boundary; actual cache hits remain provider-reported.
+No DeepSeek Harness transport or extra summarization calls are imported.
+
+v0.7.9 focused source offload (offline verification candidate):
+DeepSeek Chat Completions API (non-thinking max_tokens default and thinking control):
+https://api-docs.deepseek.com/api/create-chat-completion/
+DeepSeek Responses API (reasoning.effort, stateless continuation):
+https://api-docs.deepseek.com/guides/responses_api/
+DeepSeek Harness compaction and tool-result pruner:
+https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/compaction.md
+https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/compaction/compaction-tool-result-pruner
+OpenHands active context view / condenser:
+https://github.com/OpenHands/software-agent-sdk/tree/main/openhands-sdk/openhands/sdk/context/condenser
+Agents SDK v0.8.4 model settings and native provider adapters:
+https://github.com/openai/openai-agents-python/blob/v0.8.4/src/agents/model_settings.py
+https://github.com/openai/openai-agents-python/tree/v0.8.4/src/agents/models
+Independent implementation using the existing CAVAI SDK input filter and local
+structured records. No upstream agent or compaction package was imported.
+Mapped DeepSeek routes request non-thinking mode and default to 8192 output
+tokens. An explicit saved output cap overrides that default. Relay support
+and actual generation limits must be verified independently.
+First source-window inputs remain exact. After a grounded inquiry, a smaller
+focused context may replace the full source. New skill application, unrecognized
+input layouts, opaque provider reasoning, or a cheaper exact context may retain
+the source. Historical geometry-read evidence is referenced, not re-inlined.
+Latest native tool-call/result pairs remain intact. This does not guarantee zero
+repetition, overflow recovery in all situations, or equal engineering accuracy.
+23 offline tests passed; no paid requests; native installed SDK and real
+provider closed-loop tests were not available in the verification environment.
