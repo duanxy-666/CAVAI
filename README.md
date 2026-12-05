@@ -12,15 +12,15 @@ CAVAI | CAD Validation AI
 
 ```代码目录
 CAVAI/
-├── TOKEN_OPTIMIZATION_NOTES.md  ← Token 优化修改说明
-├── run.py                       ← 本地启动入口
+├── TOKEN_OPTIMIZATION_NOTES.md  ← Token 优化管理规则
+├── run.py                       ← Python环境本地启动入口
 ├── main.py                      ← FastAPI 服务入口
 ├── settings_store.py            ← 模型/API 配置
 ├── workspace_store.py           ← 上传、会话、工作区和报告状态
 ├── check_environment.py         ← 环境检查
 ├── import_reviewed_skill.py     ← 导入已审核 Skill
 ├── validate_skills.py           ← Skill 文件校验
-├── agent/                        ← Agent Runtime
+├── agent/                        ← Agent
 ├── cad/                          ← CAD 读取、拓扑和几何计算
 ├── skills/                       ← 专业 Skill
 ├── reports/                      ← 工程报告生成及读取
@@ -28,7 +28,7 @@ CAVAI/
 ├── verification/                 ← 单元及回归测试
 ├── data/                         ← 运行记录及数据库
 ├── static/                       ← 静态图片资源
-├── requirements.txt              ← Python 核心依赖
+├── requirements.txt              ← Python 依赖
 ├── requirements-catia.txt        ← CATIA 接入依赖
 └── start_windows.bat / .ps1      ← Windows 启动脚本
 ```
