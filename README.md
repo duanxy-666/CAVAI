@@ -8,23 +8,26 @@ CAVAI | CAD Validation AI
 3.Token管理：通过请求哈希检测重复输入与是否出现死循环；输出Token账本，记录API输入输出及命中率；建立断点续评的机制。
 
 代码目录：
+
+代码目录：
 CAVAI/
-├── TOKEN_OPTIMIZATION_NOTES.md    ← 本版 Token 优化修改说明
-├── run.py                         ← 本地启动入口
-├── main.py                        ← FastAPI 服务入口
-├── settings_store.py              ← 模型/API 配置
-├── workspace_store.py             ← 上传、会话、工作区和报告状态
-├── check_environment.py           ← 环境检查
-├── import_reviewed_skill.py       ← 导入已审核 Skill
-├── validate_skills.py             ← Skill 文件校验
-├── agent/                         ← Agent Runtime、Scheduler、Context、Memory、Tool
-├── cad/                           ← CAD 读取、B-Rep 拓扑、几何计算、数据分窗
-├── skills/                        ← 专业 Skill、能力检索、可复用经验
-├── reports/                       ← 工程证据报告生成及读取
-├── frontend/                      ← Web 界面
-├── verification/                  ← 单元及回归测试
-├── data/                          ← 运行记录、SQLite、输入和报告
-├── static/                        ← 静态图片资源
-├── requirements.txt               ← Python 核心依赖
-├── requirements-catia.txt         ← CATIA 接入依赖
-└── start_windows.bat / .ps1       ← Windows 启动脚本
+├── TOKEN_OPTIMIZATION_NOTES.md  ← Token 优化修改说明
+├── run.py                       ← 本地启动入口
+├── main.py                      ← FastAPI 服务入口
+├── settings_store.py            ← 模型/API 配置
+├── workspace_store.py           ← 上传、会话、工作区和报告状态
+├── check_environment.py         ← 环境检查
+├── import_reviewed_skill.py     ← 导入已审核 Skill
+├── validate_skills.py           ← Skill 文件校验
+├── agent/                        ← Agent Runtime
+├── cad/                          ← CAD 读取、拓扑和几何计算
+├── skills/                       ← 专业 Skill
+├── reports/                      ← 工程报告生成及读取
+├── frontend/                     ← Web 界面
+├── verification/                 ← 单元及回归测试
+├── data/                         ← 运行记录及数据库
+├── static/                       ← 静态图片资源
+├── requirements.txt              ← Python 核心依赖
+├── requirements-catia.txt        ← CATIA 接入依赖
+└── start_windows.bat / .ps1      ← Windows 启动脚本
+```
