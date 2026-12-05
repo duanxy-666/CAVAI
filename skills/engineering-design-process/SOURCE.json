@@ -1,0 +1,13 @@
+{
+  "source": "https://github.com/cmudrc/engineering-design-skills",
+  "skill": "https://raw.githubusercontent.com/cmudrc/engineering-design-skills/main/skills/engineering-design-process/SKILL.md",
+  "license": "MIT",
+  "commit": null,
+  "mode": "upstream_documentation_transcribed_from_public_raw_view",
+  "byte_identity_verified": false,
+  "scripts_enabled": false,
+  "local_sha256": "881483084d285f0435c8271ac78b2438100f2d169c10022691a3f6aa2a5eba99",
+  "reference_sources": {},
+  "integration_limitations": "现有上游方法正文；其附属模板与参考资料未随包取得，不能冒充完整工具包。上游列出的方法不等于当前全部可用。",
+  "engineering_validated": false
+}

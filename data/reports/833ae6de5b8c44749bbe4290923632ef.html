@@ -1,0 +1,854 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+    <title>CAVAI 工程评测报告</title><style>*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#19374b;font:15px/1.75 "Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif}main{max-width:1120px;margin:auto;padding:36px 28px 60px}header{border-bottom:1px solid #d6e0e8;padding-bottom:22px}h1{font-size:31px;margin:8px 0 10px;letter-spacing:-.02em}h2{font-size:20px;margin:30px 0 14px}h3{font-size:18px;margin:3px 0 0}.eyebrow{font-size:12px;font-weight:bold;letter-spacing:.13em;color:#557992}.muted,small,figcaption{color:#667e90;font-size:12px}.meta{color:#60778b;overflow-wrap:anywhere}.verdict{padding:22px 24px;background:#fff;border:1px solid #d9e3eb;border-radius:10px;margin:24px 0 14px}.verdict h2{margin:6px 0 8px;font-size:22px}.counts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.metric{background:#fff;border:1px solid #d9e3eb;padding:13px 15px;border-radius:8px}.metric b{display:block;font-size:24px;font-weight:740}.metric span{font-size:12px;color:#526c80}.issue{padding:20px;background:#fff;border:1px solid #d6e1e9;border-left:4px solid #86a6b4;border-radius:9px;margin-bottom:13px;break-inside:avoid}.issue.contradicted{border-left-color:#af6250}.issue.insufficient{border-left-color:#b99b66}.issue.supported{border-left-color:#579081}.issue-top{display:flex;align-items:flex-start;gap:14px}.issue-no{font-size:19px;color:#56798e;font-weight:bold}.tags{font-size:12px;color:#60778b}.field{display:grid;grid-template-columns:92px 1fr;gap:12px;padding:7px 0;white-space:pre-wrap;overflow-wrap:anywhere}.field dt{font-size:13px;font-weight:bold;color:#567184}.field dd{margin:0}dl{margin:13px 0 0}details{border-top:1px solid #e2e9ee;margin-top:14px;padding-top:11px}summary{cursor:pointer;font-weight:600;color:#366582;font-size:13px}.evidence{margin:12px 0;background:#f4f7fa;padding:12px;border-radius:6px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#e8eef3;padding:10px;border-radius:5px;font:12px/1.55 Consolas,monospace}table{border-collapse:collapse;width:100%;font-size:13px;background:white}td,th{padding:10px;border:1px solid #dce4eb;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#e9f0f5}.warning{border-left:3px solid #c29d60;background:#fffdf5;padding:10px 14px}.panel{background:#fff;padding:17px 20px;border:1px solid #d9e3eb;border-radius:9px}.preview{margin:16px 0 0}.preview img{display:block;width:100%;max-height:500px;object-fit:contain;background:white;border:1px solid #d6e0e7;border-radius:8px}.preview figcaption{margin-top:7px}@media(max-width:660px){main{padding:20px 14px}.counts{grid-template-columns:repeat(2,1fr)}.field{grid-template-columns:1fr;gap:0}.issue{padding:15px}}@media print{body{background:white}main{padding:0}details{break-inside:avoid}.issue{break-inside:avoid}}.measurements{padding:10px 12px 10px 30px;background:#f6f8fa;font-size:13px;overflow-wrap:anywhere}.measurements li{margin:4px 0}.issue .field dd{line-height:1.75}@media print{.issue{break-inside:auto}}</style></head><body><main>
+    <header><div class="eyebrow">CAVAI / ENGINEERING REVIEW</div><h1>CAVAI 工程评测报告</h1>
+    <div class="meta">Part2.CATPart · 2026-12-04T10:51:18+08:00（北京时间）</div>
+    <p>[未提供设计要求] 请自主判断最可能的用途，评测模型的几何、结构和功能，明确已发现的问题、依据、改进方案及未验证范围。</p></header>
+    <section class="verdict"><div class="eyebrow">01 / 核心结论</div><h2>按本次识别用途评测不通过：必要功能条件不成立</h2><p>按本次识别用途评测不通过：必要功能条件不成立。已登记 2 项不满足条件、0 项待验证、0 项有证据支持。关键失败：中央层叠体与底座、顶板连为一体，无法作为可动滑块/导向件；顶板中心凸台为实心体，内部无贯通孔，不能构成轴套/导向孔（原“同径零间隙”判断前提被推翻）。基于识别用途的失败结论限于对应功能前提，不代表其他用途均不可行。</p></section>
+    <div class="counts"><div class="metric"><span>必要条件不满足</span><b>2</b></div><div class="metric"><span>尚未验证</span><b>0</b></div><div class="metric"><span>条件有证据支持</span><b>0</b></div><div class="metric"><span>不适用</span><b>0</b></div></div>
+    <h2>02 / 用途与工作原理</h2><section class="panel"><h3>对单一实体 S0001（160×160×147、体积约1.48×10^6 mm³）作形态推断与几何/结构/功能评测（用户未提供设计要求）</h3><p class="muted">用途假设</p><dl><div class="field"><dt>工作原理</dt><dd>按实测外形推断：下方为 160×160 底座（Z0–28，含 φ180 之外的圆角过渡与四角 R12.5 圆弧），其上加 80×80 方形凸台（Z28–43）；中心由 φ15 实心层叠柱贯通至顶板；四根位于 ±67.5,±57.5 的 φ18 实心立柱（Z28–118）；顶板 Z118–133 为 160×140 板，中心有 φ25 或 φ18 的实心凸起直至 Z147；顶板上表面 Z118 处有一 O 形槽（R7.5 外圈/内圈可见曲线，缺口 0.12mm 量级），并有一处非圆非椭的样条凹槽轮廓。整体为单一连通实体，无法拆分为多个零件。</dd></div><div class="field"><dt>适用假设</dt><dd>假设该模型意图为：①演示/展示件（静态摆件）；或②带中心导向柱与四角支撑的台架/夹具示意。两种假设都要求：若存在配合运动件，则必须有独立实体与间隙；若为承力框架，则立柱与板必须形成有效传力路径。二者在此处均不受材料/载荷信息影响。</dd></div><div class="field"><dt>未验证范围</dt><dd>材料、载荷、公差、连接方式、制造工艺、工况与适用标准均未提供，故不做强度、刚度、寿命、疲劳、合规与配合等级判定。样条凹槽与 O 形槽的具体功能未确认。不判定单件、装配体或整体可制造性；仅对“孔轴导向/可动滑块”这一被否定的用途作反证。静态场景/装饰件/演示模型的功能未被否定。</dd></div></dl>
+    <details><summary>用途依据</summary><div class="evidence"><b>E-1c74e6757651156049d5</b><p>read_global_geometry · local_geometry</p><pre>{&quot;limit&quot;: 40, &quot;offset&quot;: 0, &quot;page_bytes&quot;: 1011212, &quot;pointer&quot;: &quot;&quot;}</pre><pre>{
+  &quot;complete&quot;: true,
+  &quot;value&quot;: {
+    &quot;bounds&quot;: {
+      &quot;max&quot;: [
+        80.00249190996055,
+        80.00249190996055,
+        147.00249190996055
+      ],
+      &quot;min&quot;: [
+        -80.00249190996055,
+        -80.00249190996055,
+        -0.002491909960549796
+      ],
+      &quot;size&quot;: [
+        160.0049838199211,
+        160.0049838199211,
+        147.0049838199211
+      ]
+    },
+    &quot;counts&quot;: {
+      &quot;edge_count&quot;: 942,
+      &quot;face_count&quot;: 392,
+      &quot;face_type_counts&quot;: {
+        &quot;bspline_surface&quot;: 228,
+        &quot;cylinder&quot;: 109,
+        &quot;plane&quot;: 55
+      },
+      &quot;hole_candidate_count&quot;: 0,
+      &quot;solid_count&quot;: 1
+    },
+    &quot;edges&quot;: {
+      &quot;columns&quot;: [
+        &quot;node&quot;,
+        &quot;edge&quot;,
+        &quot;curve&quot;,
+        &quot;length&quot;,
+        &quot;vertices&quot;,
+        &quot;center&quot;,
+        &quot;endpoints&quot;,
+        &quot;incident_faces&quot;
+      ],
+      &quot;rows&quot;: [
+        [
+          &quot;N000005&quot;,
+          &quot;E000001&quot;,
+          &quot;line&quot;,
+          16.0,
+          [
+            &quot;N000006&quot;,
+            &quot;N000007&quot;
+          ],
+          [
+            -42.5,
+            42.5,
+            53.0
+          ],
+          [
+            [
+              -42.5,
+              42.5,
+              45.0
+            ],
+            [
+              -42.5,
+              42.5,
+              61.0
+            ]
+          ],
+          [
+            &quot;N000003&quot;,
+            &quot;N000013&quot;
+          ]
+        ],
+        [
+          &quot;N000008&quot;,
+          &quot;E000002&quot;,
+          &quot;line&quot;,
+          85.0,
+          [
+            &quot;N000006&quot;,
+            &quot;N000009&quot;
+          ],
+          [
+            -42.5,
+            0.0,
+            45.0
+          ],
+          [
+            [
+              -42.5,
+              42.5,
+              45.0
+            ],
+            [
+              -42.5,
+              -42.5,
+              45.0
+            ]
+          ],
+          [
+            &quot;N000003&quot;,
+            &quot;N000031&quot;
+          ]
+        ],
+        [
+          &quot;N000010&quot;,
+          &quot;E000003&quot;,
+          &quot;line&quot;,
+          16.0,
+          [
+            &quot;N000009&quot;,
+            &quot;N000011&quot;
+          ],
+          [
+            -42.5,
+            -42.5,
+            53.0
+          ],
+          [
+            [
+              -42.5,
+              -42.5,
+              45.0
+            ]</pre><small>显示节选；完整值见报告 JSON。</small></div><div class="evidence"><b>E-72477d5675d343ad5f59</b><p>measure_box_occupancy · local_geometry</p><pre>{&quot;max_mm&quot;: [7.5, 7.5, 147.0], &quot;min_mm&quot;: [-7.5, -7.5, 133.0]}</pre><pre>{
+  &quot;free_volume_mm3&quot;: 192.81533080308554,
+  &quot;max_mm&quot;: [
+    7.5,
+    7.5,
+    147.0
+  ],
+  &quot;measurement&quot;: &quot;box_occupancy&quot;,
+  &quot;min_mm&quot;: [
+    -7.5,
+    -7.5,
+    133.0
+  ],
+  &quot;note&quot;: &quot;轴对齐区域的实体占据体积；空余体积不证明空间连通或运动可行。&quot;,
+  &quot;occupied_fraction&quot;: 0.9387887838720363,
+  &quot;occupied_volume_mm3&quot;: 2957.1846691969145,
+  &quot;region_volume_mm3&quot;: 3150.0
+}</pre></div><div class="evidence"><b>E-f2021fbc876b8f84498c</b><p>measure_cylinder_occupancy · local_geometry</p><pre>{&quot;direction&quot;: [0.0, 0.0, 1.0], &quot;height_mm&quot;: 14.0, &quot;origin_mm&quot;: [0.0, 0.0, 133.0], &quot;radius_mm&quot;: 7.5}</pre><pre>{
+  &quot;direction&quot;: [
+    0.0,
+    0.0,
+    1.0
+  ],
+  &quot;free_volume_mm3&quot;: 0.0014549413290296798,
+  &quot;height_mm&quot;: 14.0,
+  &quot;measurement&quot;: &quot;cylinder_occupancy&quot;,
+  &quot;occupied_fraction&quot;: 0.9999994119083062,
+  &quot;occupied_volume_mm3&quot;: 2474.002759760633,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    133.0
+  ],
+  &quot;probe_volume_mm3&quot;: 2474.004214701962,
+  &quot;radius_mm&quot;: 7.5,
+  &quot;scope&quot;: &quot;此有限圆柱区域的几何占据；不直接证明装配运动或空余空间连通性&quot;
+}</pre></div><div class="evidence"><b>E-552848d48e0b5b5b96f4</b><p>measure_cylinder_occupancy · local_geometry</p><pre>{&quot;direction&quot;: [0.0, 0.0, 1.0], &quot;height_mm&quot;: 14.0, &quot;origin_mm&quot;: [0.0, 0.0, 133.0], &quot;radius_mm&quot;: 12.5}</pre><pre>{
+  &quot;direction&quot;: [
+    0.0,
+    0.0,
+    1.0
+  ],
+  &quot;free_volume_mm3&quot;: 1256.1857840003195,
+  &quot;height_mm&quot;: 14.0,
+  &quot;measurement&quot;: &quot;cylinder_occupancy&quot;,
+  &quot;occupied_fraction&quot;: 0.8172085239173313,
+  &quot;occupied_volume_mm3&quot;: 5616.048145727353,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    133.0
+  ],
+  &quot;probe_volume_mm3&quot;: 6872.233929727672,
+  &quot;radius_mm&quot;: 12.5,
+  &quot;scope&quot;: &quot;此有限圆柱区域的几何占据；不直接证明装配运动或空余空间连通性&quot;
+}</pre></div><div class="evidence"><b>E-5f0e4ea0324478a3ea40</b><p>measure_cylinder_occupancy · local_geometry</p><pre>{&quot;direction&quot;: [0.0, 0.0, 1.0], &quot;height_mm&quot;: 70.0, &quot;origin_mm&quot;: [0.0, 0.0, 63.0], &quot;radius_mm&quot;: 7.4, &quot;solid_ids&quot;: [&quot;S0001&quot;]}</pre><pre>{
+  &quot;direction&quot;: [
+    0.0,
+    0.0,
+    1.0
+  ],
+  &quot;free_volume_mm3&quot;: 0.0,
+  &quot;height_mm&quot;: 70.0,
+  &quot;measurement&quot;: &quot;cylinder_occupancy&quot;,
+  &quot;occupied_fraction&quot;: 1.0,
+  &quot;occupied_volume_mm3&quot;: 12042.352959740396,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    63.0
+  ],
+  &quot;probe_volume_mm3&quot;: 12042.352959740396,
+  &quot;radius_mm&quot;: 7.4,
+  &quot;scope&quot;: &quot;此有限圆柱区域的几何占据；不直接证明装配运动或空余空间连通性&quot;,
+  &quot;solid_ids&quot;: [
+    &quot;S0001&quot;
+  ]
+}</pre></div><div class="evidence"><b>E-9d62d96a3425725d7e44</b><p>measure_cylinder_occupancy · local_geometry</p><pre>{&quot;direction&quot;: [0.0, 0.0, 1.0], &quot;height_mm&quot;: 14.0, &quot;origin_mm&quot;: [0.0, 0.0, 133.0], &quot;radius_mm&quot;: 7.4}</pre><pre>{
+  &quot;direction&quot;: [
+    0.0,
+    0.0,
+    1.0
+  ],
+  &quot;free_volume_mm3&quot;: 0.0,
+  &quot;height_mm&quot;: 14.0,
+  &quot;measurement&quot;: &quot;cylinder_occupancy&quot;,
+  &quot;occupied_fraction&quot;: 1.0,
+  &quot;occupied_volume_mm3&quot;: 2408.470591948079,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    133.0
+  ],
+  &quot;probe_volume_mm3&quot;: 2408.470591948079,
+  &quot;radius_mm&quot;: 7.4,
+  &quot;scope&quot;: &quot;此有限圆柱区域的几何占据；不直接证明装配运动或空余空间连通性&quot;
+}</pre></div><div class="evidence"><b>E-8c603b0b4fcf3fba2ae0</b><p>measure_cylinder_occupancy · local_geometry</p><pre>{&quot;direction&quot;: [0.0, 0.0, 1.0], &quot;height_mm&quot;: 90.0, &quot;origin_mm&quot;: [0.0, 0.0, 28.0], &quot;radius_mm&quot;: 8.0}</pre><pre>{
+  &quot;direction&quot;: [
+    0.0,
+    0.0,
+    1.0
+  ],
+  &quot;free_volume_mm3&quot;: 973.0198606446902,
+  &quot;height_mm&quot;: 90.0,
+  &quot;measurement&quot;: &quot;cylinder_occupancy&quot;,
+  &quot;occupied_fraction&quot;: 0.9462288470318786,
+  &quot;occupied_volume_mm3&quot;: 17122.55382403252,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    28.0
+  ],
+  &quot;probe_volume_mm3&quot;: 18095.57368467721,
+  &quot;radius_mm&quot;: 8.0,
+  &quot;scope&quot;: &quot;此有限圆柱区域的几何占据；不直接证明装配运动或空余空间连通性&quot;
+}</pre></div><div class="evidence"><b>E-4053a9cf751e2bea4b5e</b><p>measure_cylinder_occupancy · local_geometry</p><pre>{&quot;direction&quot;: [0.0, 0.0, 1.0], &quot;height_mm&quot;: 20.0, &quot;origin_mm&quot;: [0.0, 0.0, 43.0], &quot;radius_mm&quot;: 8.0}</pre><pre>{
+  &quot;direction&quot;: [
+    0.0,
+    0.0,
+    1.0
+  ],
+  &quot;free_volume_mm3&quot;: 9.094947017729282e-13,
+  &quot;height_mm&quot;: 20.0,
+  &quot;measurement&quot;: &quot;cylinder_occupancy&quot;,
+  &quot;occupied_fraction&quot;: 0.9999999999999998,
+  &quot;occupied_volume_mm3&quot;: 4021.2385965949343,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    43.0
+  ],
+  &quot;probe_volume_mm3&quot;: 4021.238596594935,
+  &quot;radius_mm&quot;: 8.0,
+  &quot;scope&quot;: &quot;此有限圆柱区域的几何占据；不直接证明装配运动或空余空间连通性&quot;
+}</pre></div><div class="evidence"><b>E-9f349c6fd669ad9e25ce</b><p>measure_cylinder_occupancy · local_geometry</p><pre>{&quot;direction&quot;: [0.0, 0.0, 1.0], &quot;height_mm&quot;: 15.0, &quot;origin_mm&quot;: [0.0, 0.0, 118.0], &quot;radius_mm&quot;: 8.0}</pre><pre>{
+  &quot;direction&quot;: [
+    0.0,
+    0.0,
+    1.0
+  ],
+  &quot;free_volume_mm3&quot;: 4.473777153179981e-07,
+  &quot;height_mm&quot;: 15.0,
+  &quot;measurement&quot;: &quot;cylinder_occupancy&quot;,
+  &quot;occupied_fraction&quot;: 0.9999999998516618,
+  &quot;occupied_volume_mm3&quot;: 3015.9289469988234,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    118.0
+  ],
+  &quot;probe_volume_mm3&quot;: 3015.928947446201,
+  &quot;radius_mm&quot;: 8.0,
+  &quot;scope&quot;: &quot;此有限圆柱区域的几何占据；不直接证明装配运动或空余空间连通性&quot;
+}</pre></div><div class="evidence"><b>E-20e095414eaf646a5350</b><p>measure_cylinder_occupancy · local_geometry</p><pre>{&quot;direction&quot;: [0.0, 0.0, 1.0], &quot;height_mm&quot;: 80.0, &quot;origin_mm&quot;: [67.5, -57.5, 38.0], &quot;radius_mm&quot;: 9.5}</pre><pre>{
+  &quot;direction&quot;: [
+    0.0,
+    0.0,
+    1.0
+  ],
+  &quot;free_volume_mm3&quot;: 2324.778563656444,
+  &quot;height_mm&quot;: 80.0,
+  &quot;measurement&quot;: &quot;cylinder_occupancy&quot;,
+  &quot;occupied_fraction&quot;: 0.8975069252077563,
+  &quot;occupied_volume_mm3&quot;: 20357.52039526186,
+  &quot;origin_mm&quot;: [
+    67.5,
+    -57.5,
+    38.0
+  ],
+  &quot;probe_volume_mm3&quot;: 22682.298958918305,
+  &quot;radius_mm&quot;: 9.5,
+  &quot;scope&quot;: &quot;此有限圆柱区域的几何占据；不直接证明装配运动或空余空间连通性&quot;
+}</pre></div><div class="evidence"><b>E-5a95ec98fac7d8ec7f50</b><p>trace_material_line · local_geometry</p><pre>{&quot;direction&quot;: [1.0, 0.0, 0.0], &quot;length_mm&quot;: 20.0, &quot;origin_mm&quot;: [0.0, 0.0, 100.0], &quot;solid_ids&quot;: [&quot;S0001&quot;]}</pre><pre>{
+  &quot;complete_wall_spans_mm&quot;: [
+    0.003906623983166213
+  ],
+  &quot;direction&quot;: [
+    1.0,
+    0.0,
+    0.0
+  ],
+  &quot;free_length_mm&quot;: 12.496093376016834,
+  &quot;intersection_parameters_mm&quot;: [
+    7.5,
+    7.5,
+    7.500574067452627,
+    7.504480691435793
+  ],
+  &quot;intervals&quot;: [
+    {
+      &quot;classification&quot;: &quot;inside&quot;,
+      &quot;end_mm&quot;: 7.5,
+      &quot;length_mm&quot;: 7.5,
+      &quot;start_mm&quot;: 0.0
+    },
+    {
+      &quot;classification&quot;: &quot;outside&quot;,
+      &quot;end_mm&quot;: 7.500574067452627,
+      &quot;length_mm&quot;: 0.0005740674526268918,
+      &quot;start_mm&quot;: 7.5
+    },
+    {
+      &quot;classification&quot;: &quot;inside&quot;,
+      &quot;end_mm&quot;: 7.504480691435793,
+      &quot;length_mm&quot;: 0.003906623983166213,
+      &quot;start_mm&quot;: 7.500574067452627
+    },
+    {
+      &quot;classification&quot;: &quot;outside&quot;,
+      &quot;end_mm&quot;: 20.0,
+      &quot;length_mm&quot;: 12.495519308564207,
+      &quot;start_mm&quot;: 7.504480691435793
+    }
+  ],
+  &quot;length_mm&quot;: 20.0,
+  &quot;material_length_mm&quot;: 7.503906623983166,
+  &quot;measurement&quot;: &quot;material_line&quot;,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    100.0
+  ],
+  &quot;scope&quot;: &quot;指定有限直线上的材料与空余段；不是整个零件的最小壁厚、全局可达性或流动证明&quot;,
+  &quot;solid_ids&quot;: [
+    &quot;S0001&quot;
+  ],
+  &quot;unknown_length_mm&quot;: 0
+}</pre></div><div class="evidence"><b>E-5e4b8c12e765d3b40c5b</b><p>trace_material_line · local_geometry</p><pre>{&quot;direction&quot;: [1.0, 0.0, 0.0], &quot;length_mm&quot;: 20.0, &quot;origin_mm&quot;: [0.0, 0.0, 139.0], &quot;solid_ids&quot;: [&quot;S0001&quot;]}</pre><pre>{
+  &quot;complete_wall_spans_mm&quot;: [],
+  &quot;direction&quot;: [
+    1.0,
+    0.0,
+    0.0
+  ],
+  &quot;free_length_mm&quot;: 7.5,
+  &quot;intersection_parameters_mm&quot;: [
+    12.5,
+    12.5
+  ],
+  &quot;intervals&quot;: [
+    {
+      &quot;classification&quot;: &quot;inside&quot;,
+      &quot;end_mm&quot;: 12.5,
+      &quot;length_mm&quot;: 12.5,
+      &quot;start_mm&quot;: 0.0
+    },
+    {
+      &quot;classification&quot;: &quot;outside&quot;,
+      &quot;end_mm&quot;: 20.0,
+      &quot;length_mm&quot;: 7.5,
+      &quot;start_mm&quot;: 12.5
+    }
+  ],
+  &quot;length_mm&quot;: 20.0,
+  &quot;material_length_mm&quot;: 12.5,
+  &quot;measurement&quot;: &quot;material_line&quot;,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    139.0
+  ],
+  &quot;scope&quot;: &quot;指定有限直线上的材料与空余段；不是整个零件的最小壁厚、全局可达性或流动证明&quot;,
+  &quot;solid_ids&quot;: [
+    &quot;S0001&quot;
+  ],
+  &quot;unknown_length_mm&quot;: 0
+}</pre></div></details></section>
+    <figure class="preview"><img alt="实际CAD原始预览" src="data:image/jpeg;base64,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"><figcaption>实际本地模型预览；本图没有自动推断或虚构的问题标注。</figcaption></figure>
+    <p class="meta">已登记判断涉及：功能正确性 1 项；装配合理性 1 项。未列维度不表示已通过。</p>
+    <section><h2>已判定不满足的必要条件 <small>(2 项)</small></h2><article class="issue contradicted"><div class="issue-top"><span class="issue-no">01</span>
+        <div><div class="tags">装配合理性 · 必要条件不满足 · 用途假设 · 较高</div><h3>中央层叠体与底座、顶板连为一体，无法作为可动滑块/导向件</h3></div></div>
+        <dl><div class="field"><dt>位置</dt><dd>S0001 中心轴线：底座上表面 Z28 的 φ26 圆盘（E-c989637892f92d2c1689，占据率100%）、中央层叠体 Z28–133（E-68bb29486815afa9b523、E-4f0ad604b26d91212642、E-2fcff8325e2a572ee6bc、E-7cd9dd04cff80aa772c3、E-39c01452ace5e0415a7e）、顶板下表面 Z133 与中央体顶端过渡区（E-72477d5675d343ad5f59：±7.5×±7.5×Z133–147 盒体占据率93.9%）</dd></div><div class="field"><dt>必要条件</dt><dd>若中央 Z63–133 的层叠柱状体是被夹紧/压制/导向的滑块或独立工件，则它必须在几何上与框架（底座 Z0–28、四角立柱、顶板 Z133–147）分离，至少保留运动间隙。</dd></div><div class="field"><dt>判断依据</dt><dd>全模型仅1个实体（S0001），中心轴线上 Z27.5/28.5/30/62.5/63.5/71/78.5/79/96/118.5/128/133.5/136/139/140/146/146.5 各点全部&quot;材料内&quot;；底座上表面Z28处φ26×0.3圆盘100%材料，说明中央柱并非从底板上方独立放置，而是与底部连成整体；顶部φ15区域Z133–147盒体仅6%自由（E-72477d5675d343ad5f59、E-f2021fbc876b8f84498c 中φ15×Z133–147几乎全材料），Z133处φ25×2、φ40×0.4探针占据率也未显示环状空隙，即中央体在Z133处与顶板材料连续。没有任何间隙面、也没有独立的中央实体存在，因此&quot;中央件在框架内竖向滑移/被夹紧&quot;的装配与运动学前提不成立。</dd></div><div class="field"><dt>功能后果</dt><dd>按识别的&quot;顶板导向、中央件可竖向运动/被夹持&quot;用途，该功能在几何上无法实现：中央层叠体、四角立柱、底板与顶板为同一连通实体，无相对运动自由度和装配接口，无法装入/取出中央件，也不能形成滑动导向副。</dd></div><div class="field"><dt>修改或复核建议</dt><dd>1) 若真实设计意图是装配体，应将中央层叠件拆为独立实体（至少给出 0.05–0.15mm 径向滑动间隙并与顶板孔分离），底板/顶板开孔或加导向衬套；2) 若意图是&quot;整块实心演示件/装饰件&quot;，则删除导向、夹持相关表述并按静态件重新评估；3) 若仅为示意，请补充独立零件文件，以便重新评定。</dd></div></dl>
+        <ul class="measurements"><li>本地几何查询或计算记录；精确返回值见详情。 <small>E-1c74e6757651156049d5</small></li><li>圆柱起点 (0.0, 0.0, 27.9) mm，轴向 (0.0, 0.0, 1.0)，半径 26.0 mm，高度 0.3 mm；实体占据体积 637.115 mm³；空余体积 0 mm³；占据率 100%。（显示值取有效数字，完整精度见证据 JSON。） <small>E-c989637892f92d2c1689</small></li><li>圆柱起点 (0.0, 0.0, 30.0) mm，轴向 (0.0, 0.0, 1.0)，半径 30.0 mm，高度 3.0 mm；实体占据体积 8482.3 mm³；空余体积 0 mm³；占据率 100%。（显示值取有效数字，完整精度见证据 JSON。） <small>E-68bb29486815afa9b523</small></li><li>测点 (0.0, 0.0, 79.0) mm：实体内部。 <small>E-4f0ad604b26d91212642</small></li><li>测点 (0.0, 0.0, 71.0) mm：实体内部。 <small>E-2fcff8325e2a572ee6bc</small></li><li>盒体 (-7.5, -7.5, 133.0) 至 (7.5, 7.5, 147.0) mm；实体占据体积 2957.18 mm³；空余体积 192.815 mm³；占据率 93.88%。（显示值取有效数字，完整精度见证据 JSON。） <small>E-72477d5675d343ad5f59</small></li><li>圆柱起点 (0.0, 0.0, 133.0) mm，轴向 (0.0, 0.0, 1.0)，半径 7.5 mm，高度 14.0 mm；实体占据体积 2474 mm³；空余体积 0.00145494 mm³；占据率 100%。（显示值取有效数字，完整精度见证据 JSON。） <small>E-f2021fbc876b8f84498c</small></li><li>测点 (0.0, 0.0, 140.0) mm：实体内部。 <small>E-8a7cd765eca6bec8256e</small></li></ul>
+        <details><summary>查看原始证据与测量参数</summary><div class="evidence"><b>E-1c74e6757651156049d5</b><p>read_global_geometry · local_geometry</p><pre>{&quot;limit&quot;: 40, &quot;offset&quot;: 0, &quot;page_bytes&quot;: 1011212, &quot;pointer&quot;: &quot;&quot;}</pre><pre>{
+  &quot;complete&quot;: true,
+  &quot;value&quot;: {
+    &quot;bounds&quot;: {
+      &quot;max&quot;: [
+        80.00249190996055,
+        80.00249190996055,
+        147.00249190996055
+      ],
+      &quot;min&quot;: [
+        -80.00249190996055,
+        -80.00249190996055,
+        -0.002491909960549796
+      ],
+      &quot;size&quot;: [
+        160.0049838199211,
+        160.0049838199211,
+        147.0049838199211
+      ]
+    },
+    &quot;counts&quot;: {
+      &quot;edge_count&quot;: 942,
+      &quot;face_count&quot;: 392,
+      &quot;face_type_counts&quot;: {
+        &quot;bspline_surface&quot;: 228,
+        &quot;cylinder&quot;: 109,
+        &quot;plane&quot;: 55
+      },
+      &quot;hole_candidate_count&quot;: 0,
+      &quot;solid_count&quot;: 1
+    },
+    &quot;edges&quot;: {
+      &quot;columns&quot;: [
+        &quot;node&quot;,
+        &quot;edge&quot;,
+        &quot;curve&quot;,
+        &quot;length&quot;,
+        &quot;vertices&quot;,
+        &quot;center&quot;,
+        &quot;endpoints&quot;,
+        &quot;incident_faces&quot;
+      ],
+      &quot;rows&quot;: [
+        [
+          &quot;N000005&quot;,
+          &quot;E000001&quot;,
+          &quot;line&quot;,
+          16.0,
+          [
+            &quot;N000006&quot;,
+            &quot;N000007&quot;
+          ],
+          [
+            -42.5,
+            42.5,
+            53.0
+          ],
+          [
+            [
+              -42.5,
+              42.5,
+              45.0
+            ],
+            [
+              -42.5,
+              42.5,
+              61.0
+            ]
+          ],
+          [
+            &quot;N000003&quot;,
+            &quot;N000013&quot;
+          ]
+        ],
+        [
+          &quot;N000008&quot;,
+          &quot;E000002&quot;,
+          &quot;line&quot;,
+          85.0,
+          [
+            &quot;N000006&quot;,
+            &quot;N000009&quot;
+          ],
+          [
+            -42.5,
+            0.0,
+            45.0
+          ],
+          [
+            [
+              -42.5,
+              42.5,
+              45.0
+            ],
+            [
+              -42.5,
+              -42.5,
+              45.0
+            ]
+          ],
+          [
+            &quot;N000003&quot;,
+            &quot;N000031&quot;
+          ]
+        ],
+        [
+          &quot;N000010&quot;,
+          &quot;E000003&quot;,
+          &quot;line&quot;,
+          16.0,
+          [
+            &quot;N000009&quot;,
+            &quot;N000011&quot;
+          ],
+          [
+            -42.5,
+            -42.5,
+            53.0
+          ],
+          [
+            [
+              -42.5,
+              -42.5,
+              45.0
+            ]</pre><small>显示节选；完整值见报告 JSON。</small></div><div class="evidence"><b>E-c989637892f92d2c1689</b><p>measure_cylinder_occupancy · local_geometry</p><pre>{&quot;direction&quot;: [0.0, 0.0, 1.0], &quot;height_mm&quot;: 0.3, &quot;origin_mm&quot;: [0.0, 0.0, 27.9], &quot;radius_mm&quot;: 26.0}</pre><pre>{
+  &quot;direction&quot;: [
+    0.0,
+    0.0,
+    1.0
+  ],
+  &quot;free_volume_mm3&quot;: 0.0,
+  &quot;height_mm&quot;: 0.3,
+  &quot;measurement&quot;: &quot;cylinder_occupancy&quot;,
+  &quot;occupied_fraction&quot;: 1.0,
+  &quot;occupied_volume_mm3&quot;: 637.1149901480101,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    27.9
+  ],
+  &quot;probe_volume_mm3&quot;: 637.1149901480101,
+  &quot;radius_mm&quot;: 26.0,
+  &quot;scope&quot;: &quot;此有限圆柱区域的几何占据；不直接证明装配运动或空余空间连通性&quot;
+}</pre></div><div class="evidence"><b>E-68bb29486815afa9b523</b><p>measure_cylinder_occupancy · local_geometry</p><pre>{&quot;direction&quot;: [0.0, 0.0, 1.0], &quot;height_mm&quot;: 3.0, &quot;origin_mm&quot;: [0.0, 0.0, 30.0], &quot;radius_mm&quot;: 30.0}</pre><pre>{
+  &quot;direction&quot;: [
+    0.0,
+    0.0,
+    1.0
+  ],
+  &quot;free_volume_mm3&quot;: 0.0,
+  &quot;height_mm&quot;: 3.0,
+  &quot;measurement&quot;: &quot;cylinder_occupancy&quot;,
+  &quot;occupied_fraction&quot;: 1.0,
+  &quot;occupied_volume_mm3&quot;: 8482.300164692442,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    30.0
+  ],
+  &quot;probe_volume_mm3&quot;: 8482.300164692442,
+  &quot;radius_mm&quot;: 30.0,
+  &quot;scope&quot;: &quot;此有限圆柱区域的几何占据；不直接证明装配运动或空余空间连通性&quot;
+}</pre></div><div class="evidence"><b>E-4f0ad604b26d91212642</b><p>classify_model_point · local_geometry</p><pre>{&quot;point_mm&quot;: [0.0, 0.0, 79.0]}</pre><pre>{
+  &quot;classification&quot;: &quot;inside&quot;,
+  &quot;measurement&quot;: &quot;point_classification&quot;,
+  &quot;note&quot;: &quot;仅证实该点相对当前实体集合的位置，不代表整个空间或通道。&quot;,
+  &quot;point_mm&quot;: [
+    0.0,
+    0.0,
+    79.0
+  ],
+  &quot;solid_count&quot;: 1,
+  &quot;tolerance_mm&quot;: 1e-05
+}</pre></div><div class="evidence"><b>E-2fcff8325e2a572ee6bc</b><p>classify_model_point · local_geometry</p><pre>{&quot;point_mm&quot;: [0.0, 0.0, 71.0]}</pre><pre>{
+  &quot;classification&quot;: &quot;inside&quot;,
+  &quot;measurement&quot;: &quot;point_classification&quot;,
+  &quot;note&quot;: &quot;仅证实该点相对当前实体集合的位置，不代表整个空间或通道。&quot;,
+  &quot;point_mm&quot;: [
+    0.0,
+    0.0,
+    71.0
+  ],
+  &quot;solid_count&quot;: 1,
+  &quot;tolerance_mm&quot;: 1e-05
+}</pre></div><div class="evidence"><b>E-72477d5675d343ad5f59</b><p>measure_box_occupancy · local_geometry</p><pre>{&quot;max_mm&quot;: [7.5, 7.5, 147.0], &quot;min_mm&quot;: [-7.5, -7.5, 133.0]}</pre><pre>{
+  &quot;free_volume_mm3&quot;: 192.81533080308554,
+  &quot;max_mm&quot;: [
+    7.5,
+    7.5,
+    147.0
+  ],
+  &quot;measurement&quot;: &quot;box_occupancy&quot;,
+  &quot;min_mm&quot;: [
+    -7.5,
+    -7.5,
+    133.0
+  ],
+  &quot;note&quot;: &quot;轴对齐区域的实体占据体积；空余体积不证明空间连通或运动可行。&quot;,
+  &quot;occupied_fraction&quot;: 0.9387887838720363,
+  &quot;occupied_volume_mm3&quot;: 2957.1846691969145,
+  &quot;region_volume_mm3&quot;: 3150.0
+}</pre></div><div class="evidence"><b>E-f2021fbc876b8f84498c</b><p>measure_cylinder_occupancy · local_geometry</p><pre>{&quot;direction&quot;: [0.0, 0.0, 1.0], &quot;height_mm&quot;: 14.0, &quot;origin_mm&quot;: [0.0, 0.0, 133.0], &quot;radius_mm&quot;: 7.5}</pre><pre>{
+  &quot;direction&quot;: [
+    0.0,
+    0.0,
+    1.0
+  ],
+  &quot;free_volume_mm3&quot;: 0.0014549413290296798,
+  &quot;height_mm&quot;: 14.0,
+  &quot;measurement&quot;: &quot;cylinder_occupancy&quot;,
+  &quot;occupied_fraction&quot;: 0.9999994119083062,
+  &quot;occupied_volume_mm3&quot;: 2474.002759760633,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    133.0
+  ],
+  &quot;probe_volume_mm3&quot;: 2474.004214701962,
+  &quot;radius_mm&quot;: 7.5,
+  &quot;scope&quot;: &quot;此有限圆柱区域的几何占据；不直接证明装配运动或空余空间连通性&quot;
+}</pre></div><div class="evidence"><b>E-8a7cd765eca6bec8256e</b><p>classify_model_point · local_geometry</p><pre>{&quot;point_mm&quot;: [0.0, 0.0, 140.0]}</pre><pre>{
+  &quot;classification&quot;: &quot;inside&quot;,
+  &quot;measurement&quot;: &quot;point_classification&quot;,
+  &quot;note&quot;: &quot;仅证实该点相对当前实体集合的位置，不代表整个空间或通道。&quot;,
+  &quot;point_mm&quot;: [
+    0.0,
+    0.0,
+    140.0
+  ],
+  &quot;solid_count&quot;: 1,
+  &quot;tolerance_mm&quot;: 1e-05
+}</pre></div></details></article><article class="issue contradicted"><div class="issue-top"><span class="issue-no">02</span>
+        <div><div class="tags">功能正确性 · 必要条件不满足 · 用途假设 · 较高</div><h3>顶板中心凸台为实心体，内部无贯通孔，不能构成轴套/导向孔（原“同径零间隙”判断前提被推翻）</h3></div></div>
+        <dl><div class="field"><dt>位置</dt><dd>S0001 顶板中心凸台区：轴线 (0,0) Z133–147，φ12.5 凸台（CY-0002 相关面 F000028~F000070）内部及轴线中心</dd></div><div class="field"><dt>必要条件</dt><dd>若顶板中心 φ25 凸台/A×Z137–147 是按&quot;孔轴配合&quot;使用，则其内部 φ15 段必须是可容纳轴的贯通或盲孔（自由空间），不得为实体。</dd></div><div class="field"><dt>判断依据</dt><dd>按识别的用途，顶板中心凸台被理解为&quot;导向轴套/孔座&quot;。作为轴套的必要条件是内部存在自由内孔，而实测该区域沿轴线全部为材料：φ15×14 圆柱占据率 0.9999994、φ4×14 占据率 1.0，轴线点 Z133.5/136/140/146.5 均 inside。因此不存在任何内孔，凸台是实心柱，不可能承担孔轴导向。原 finding 依据的&quot;孔与轴同径导致零间隙&quot;这一前提是错的（没有孔），须按实心凸台重写结论。</dd></div><div class="field"><dt>功能后果</dt><dd>F-637473474cfd 的&quot;孔轴零间隙&quot;反证前提被推翻：不存在孔。其结论（无法装配导向）虽方向相同，但理由必须改为&quot;根本没有贯通孔、中心为实心凸台&quot;，否则会误导修复方案（例如&quot;把孔扩大&quot;在实心凸台上无从执行，实为需要新开孔）。</dd></div><div class="field"><dt>修改或复核建议</dt><dd>修正修复方案：1) 若需要导向，必须在凸台内加工贯通孔（孔径按轴径给出 0.05–0.15mm 径向间隙，例如轴 φ15 时孔 φ15.1–15.3，并标注 H8/f7 级），孔深需穿透顶板 15mm 厚度；2) 若凸台只是装饰/定位凸起，则从功能描述中删除&quot;导向/轴套&quot;，改为静态特征；3) 复核 CY-0002/CY-0011 的特征归类：同为 R7.5 的共轴面被误判为孔，应在建模中确保孔与轴分别由不同半径的内/外圆柱面构成。</dd></div></dl>
+        <ul class="measurements"><li>测点 (0.0, 0.0, 133.5) mm：实体内部。 <small>E-c0ba7509ca86720481f5</small></li><li>测点 (0.0, 0.0, 136.0) mm：实体内部。 <small>E-23aee5002d31c55d366d</small></li><li>测点 (0.0, 0.0, 146.5) mm：实体内部。 <small>E-370864784ad3226e37a4</small></li><li>测点 (0.0, 0.0, 140.0) mm：实体内部。 <small>E-8a7cd765eca6bec8256e</small></li><li>圆柱起点 (0.0, 0.0, 133.0) mm，轴向 (0.0, 0.0, 1.0)，半径 7.5 mm，高度 14.0 mm；实体占据体积 2474 mm³；空余体积 0.00145494 mm³；占据率 100%。（显示值取有效数字，完整精度见证据 JSON。） <small>E-f2021fbc876b8f84498c</small></li><li>圆柱起点 (0.0, 0.0, 133.0) mm，轴向 (0.0, 0.0, 1.0)，半径 4.0 mm，高度 14.0 mm；实体占据体积 703.717 mm³；空余体积 1.13687e-13 mm³；占据率 100%。（显示值取有效数字，完整精度见证据 JSON。） <small>E-767318499a9b8a3838b4</small></li><li>本地几何查询或计算记录；精确返回值见详情。 <small>E-1c74e6757651156049d5</small></li></ul>
+        <details><summary>查看原始证据与测量参数</summary><div class="evidence"><b>E-c0ba7509ca86720481f5</b><p>classify_model_point · local_geometry</p><pre>{&quot;point_mm&quot;: [0.0, 0.0, 133.5]}</pre><pre>{
+  &quot;classification&quot;: &quot;inside&quot;,
+  &quot;measurement&quot;: &quot;point_classification&quot;,
+  &quot;note&quot;: &quot;仅证实该点相对当前实体集合的位置，不代表整个空间或通道。&quot;,
+  &quot;point_mm&quot;: [
+    0.0,
+    0.0,
+    133.5
+  ],
+  &quot;solid_count&quot;: 1,
+  &quot;tolerance_mm&quot;: 1e-05
+}</pre></div><div class="evidence"><b>E-23aee5002d31c55d366d</b><p>classify_model_point · local_geometry</p><pre>{&quot;point_mm&quot;: [0.0, 0.0, 136.0]}</pre><pre>{
+  &quot;classification&quot;: &quot;inside&quot;,
+  &quot;measurement&quot;: &quot;point_classification&quot;,
+  &quot;note&quot;: &quot;仅证实该点相对当前实体集合的位置，不代表整个空间或通道。&quot;,
+  &quot;point_mm&quot;: [
+    0.0,
+    0.0,
+    136.0
+  ],
+  &quot;solid_count&quot;: 1,
+  &quot;tolerance_mm&quot;: 1e-05
+}</pre></div><div class="evidence"><b>E-370864784ad3226e37a4</b><p>classify_model_point · local_geometry</p><pre>{&quot;point_mm&quot;: [0.0, 0.0, 146.5]}</pre><pre>{
+  &quot;classification&quot;: &quot;inside&quot;,
+  &quot;measurement&quot;: &quot;point_classification&quot;,
+  &quot;note&quot;: &quot;仅证实该点相对当前实体集合的位置，不代表整个空间或通道。&quot;,
+  &quot;point_mm&quot;: [
+    0.0,
+    0.0,
+    146.5
+  ],
+  &quot;solid_count&quot;: 1,
+  &quot;tolerance_mm&quot;: 1e-05
+}</pre></div><div class="evidence"><b>E-8a7cd765eca6bec8256e</b><p>classify_model_point · local_geometry</p><pre>{&quot;point_mm&quot;: [0.0, 0.0, 140.0]}</pre><pre>{
+  &quot;classification&quot;: &quot;inside&quot;,
+  &quot;measurement&quot;: &quot;point_classification&quot;,
+  &quot;note&quot;: &quot;仅证实该点相对当前实体集合的位置，不代表整个空间或通道。&quot;,
+  &quot;point_mm&quot;: [
+    0.0,
+    0.0,
+    140.0
+  ],
+  &quot;solid_count&quot;: 1,
+  &quot;tolerance_mm&quot;: 1e-05
+}</pre></div><div class="evidence"><b>E-f2021fbc876b8f84498c</b><p>measure_cylinder_occupancy · local_geometry</p><pre>{&quot;direction&quot;: [0.0, 0.0, 1.0], &quot;height_mm&quot;: 14.0, &quot;origin_mm&quot;: [0.0, 0.0, 133.0], &quot;radius_mm&quot;: 7.5}</pre><pre>{
+  &quot;direction&quot;: [
+    0.0,
+    0.0,
+    1.0
+  ],
+  &quot;free_volume_mm3&quot;: 0.0014549413290296798,
+  &quot;height_mm&quot;: 14.0,
+  &quot;measurement&quot;: &quot;cylinder_occupancy&quot;,
+  &quot;occupied_fraction&quot;: 0.9999994119083062,
+  &quot;occupied_volume_mm3&quot;: 2474.002759760633,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    133.0
+  ],
+  &quot;probe_volume_mm3&quot;: 2474.004214701962,
+  &quot;radius_mm&quot;: 7.5,
+  &quot;scope&quot;: &quot;此有限圆柱区域的几何占据；不直接证明装配运动或空余空间连通性&quot;
+}</pre></div><div class="evidence"><b>E-767318499a9b8a3838b4</b><p>measure_cylinder_occupancy · local_geometry</p><pre>{&quot;direction&quot;: [0.0, 0.0, 1.0], &quot;height_mm&quot;: 14.0, &quot;origin_mm&quot;: [0.0, 0.0, 133.0], &quot;radius_mm&quot;: 4.0}</pre><pre>{
+  &quot;direction&quot;: [
+    0.0,
+    0.0,
+    1.0
+  ],
+  &quot;free_volume_mm3&quot;: 1.1368683772161603e-13,
+  &quot;height_mm&quot;: 14.0,
+  &quot;measurement&quot;: &quot;cylinder_occupancy&quot;,
+  &quot;occupied_fraction&quot;: 0.9999999999999999,
+  &quot;occupied_volume_mm3&quot;: 703.7167544041135,
+  &quot;origin_mm&quot;: [
+    0.0,
+    0.0,
+    133.0
+  ],
+  &quot;probe_volume_mm3&quot;: 703.7167544041137,
+  &quot;radius_mm&quot;: 4.0,
+  &quot;scope&quot;: &quot;此有限圆柱区域的几何占据；不直接证明装配运动或空余空间连通性&quot;
+}</pre></div><div class="evidence"><b>E-1c74e6757651156049d5</b><p>read_global_geometry · local_geometry</p><pre>{&quot;limit&quot;: 40, &quot;offset&quot;: 0, &quot;page_bytes&quot;: 1011212, &quot;pointer&quot;: &quot;&quot;}</pre><pre>{
+  &quot;complete&quot;: true,
+  &quot;value&quot;: {
+    &quot;bounds&quot;: {
+      &quot;max&quot;: [
+        80.00249190996055,
+        80.00249190996055,
+        147.00249190996055
+      ],
+      &quot;min&quot;: [
+        -80.00249190996055,
+        -80.00249190996055,
+        -0.002491909960549796
+      ],
+      &quot;size&quot;: [
+        160.0049838199211,
+        160.0049838199211,
+        147.0049838199211
+      ]
+    },
+    &quot;counts&quot;: {
+      &quot;edge_count&quot;: 942,
+      &quot;face_count&quot;: 392,
+      &quot;face_type_counts&quot;: {
+        &quot;bspline_surface&quot;: 228,
+        &quot;cylinder&quot;: 109,
+        &quot;plane&quot;: 55
+      },
+      &quot;hole_candidate_count&quot;: 0,
+      &quot;solid_count&quot;: 1
+    },
+    &quot;edges&quot;: {
+      &quot;columns&quot;: [
+        &quot;node&quot;,
+        &quot;edge&quot;,
+        &quot;curve&quot;,
+        &quot;length&quot;,
+        &quot;vertices&quot;,
+        &quot;center&quot;,
+        &quot;endpoints&quot;,
+        &quot;incident_faces&quot;
+      ],
+      &quot;rows&quot;: [
+        [
+          &quot;N000005&quot;,
+          &quot;E000001&quot;,
+          &quot;line&quot;,
+          16.0,
+          [
+            &quot;N000006&quot;,
+            &quot;N000007&quot;
+          ],
+          [
+            -42.5,
+            42.5,
+            53.0
+          ],
+          [
+            [
+              -42.5,
+              42.5,
+              45.0
+            ],
+            [
+              -42.5,
+              42.5,
+              61.0
+            ]
+          ],
+          [
+            &quot;N000003&quot;,
+            &quot;N000013&quot;
+          ]
+        ],
+        [
+          &quot;N000008&quot;,
+          &quot;E000002&quot;,
+          &quot;line&quot;,
+          85.0,
+          [
+            &quot;N000006&quot;,
+            &quot;N000009&quot;
+          ],
+          [
+            -42.5,
+            0.0,
+            45.0
+          ],
+          [
+            [
+              -42.5,
+              42.5,
+              45.0
+            ],
+            [
+              -42.5,
+              -42.5,
+              45.0
+            ]
+          ],
+          [
+            &quot;N000003&quot;,
+            &quot;N000031&quot;
+          ]
+        ],
+        [
+          &quot;N000010&quot;,
+          &quot;E000003&quot;,
+          &quot;line&quot;,
+          16.0,
+          [
+            &quot;N000009&quot;,
+            &quot;N000011&quot;
+          ],
+          [
+            -42.5,
+            -42.5,
+            53.0
+          ],
+          [
+            [
+              -42.5,
+              -42.5,
+              45.0
+            ]</pre><small>显示节选；完整值见报告 JSON。</small></div></details></article></section>
+    <h2>验证范围</h2><section class="panel"><p>结论以本次评测目标、识别用途及实际登记的证据和判断为范围；未核查项单独列出，不抵消已有反证。程序检查证据引用和部分数值关系，不独立复核全部工程推理。</p>
+    <p class="muted">输入有响应 8/8；自然完成 8/8。不代表所有几何语义均已验证。</p>
+    <details><summary>附录：模型来源与专业方法</summary><p>阶段成果来源：deepseek-flash。不代表独立交叉验证。</p>
+    <table><thead><tr><th>实际 Skill</th><th>来源</th><th>版本</th><th>使用边界</th></tr></thead><tbody><tr><td>mechanical-design-review</td><td>https://github.com/aa15107688191-collab/codex-mechanical-engineering-skills</td><td>未锁定上游提交（预装快照）</td><td>现有专业方法正文；不是已验证的CAD计算工具。</td></tr></tbody></table></details>
+    <p class="muted">原始模型输出与完整证据在本地报告 JSON 及原始分析档案中独立保存。</p></section>
+    </main></body></html>

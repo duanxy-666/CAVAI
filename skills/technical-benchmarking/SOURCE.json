@@ -1,0 +1,13 @@
+{
+  "source": "https://github.com/cmudrc/engineering-design-skills",
+  "skill": "https://raw.githubusercontent.com/cmudrc/engineering-design-skills/main/skills/technical-benchmarking/SKILL.md",
+  "license": "MIT",
+  "commit": null,
+  "mode": "upstream_documentation_transcribed_from_public_raw_view",
+  "byte_identity_verified": false,
+  "scripts_enabled": false,
+  "local_sha256": "419b2d7df2d469393efa16360d0616ee165cbc9cdac6ddab86ed4024733d8441",
+  "reference_sources": {},
+  "integration_limitations": "仅有方法正文，缺少上游模板/示例与外部性能证据时不得自行补造基准值。",
+  "engineering_validated": false
+}

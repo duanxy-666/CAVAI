@@ -1,0 +1,16 @@
+{
+  "source": "https://github.com/BaratiLab/mechanical-engineering-skills",
+  "skill": "https://raw.githubusercontent.com/BaratiLab/mechanical-engineering-skills/main/skills/dfm-review/SKILL.md",
+  "license": "MIT",
+  "commit": null,
+  "mode": "upstream_documentation_transcribed_from_public_raw_view",
+  "byte_identity_verified": false,
+  "scripts_enabled": false,
+  "local_sha256": "1720b099597c7a1574807048379fb857964ffc27a868a7116d2952d7f7c10416",
+  "reference_sources": {
+    "rules.md": "https://raw.githubusercontent.com/BaratiLab/mechanical-engineering-skills/main/skills/dfm-review/references/rules.md",
+    "process_select.md": "https://raw.githubusercontent.com/BaratiLab/mechanical-engineering-skills/main/skills/dfm-review/references/process_select.md"
+  },
+  "integration_limitations": "上游工艺经验值仅作筛查；未接入CadQuery壁厚、拔模或装配时间求解，不得声称已计算。缺少材料、工艺、产量等输入时只做条件性判断。",
+  "engineering_validated": false
+}

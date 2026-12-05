@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CAVAI V0.7.9 · OpenAI Agents SDK — CATIA Design Review</title>
+  <link rel="icon" type="image/png" href="/static/brand_logo.png">
+  <link rel="stylesheet" href="/frontend/style.css?v=020">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <img src="/static/brand_logo.png" alt="CAVAI logo" class="brand-logo">
+      <div>
+        <div class="brand-name">CAVAI</div>
+        <div class="brand-sub">CATIA DESIGN REVIEW</div>
+      </div>
+    </div>
+    <button class="new-chat" id="newChatBtn"><span>＋</span> 新建评测</button>
+    <div class="side-label">工作空间</div>
+    <div class="nav-item active"><span class="nav-icon">◈</span> CATIA 评测助手</div>
+    <button class="nav-item settings-nav" id="historyBtn" type="button"><span class="nav-icon">▤</span> 评测历史</button>
+    <button class="nav-item settings-nav" id="settingsBtn" type="button"><span class="nav-icon">⚙</span> API 设置</button>
+    <button class="nav-item settings-nav" id="capabilityBtn" type="button"><span class="nav-icon">◇</span> 专业能力库</button>
+    <button class="nav-item settings-nav" id="usageBtn" type="button"><span class="nav-icon">▥</span> Token 账本</button>
+    <div class="sidebar-bottom">
+      <div class="local-card">
+        <div class="status-dot"></div>
+        <div><b>本地工作空间</b><small>模型文件保存在当前电脑</small></div>
+      </div>
+      <div class="version">CAVAI V0.7.9 · OpenAI Agents SDK</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="crumb">工作空间 <span>/</span> <b>CATIA 评测助手</b></div>
+      <div class="top-actions">
+        <span class="connection"><i></i><span id="apiStatus">本地服务连接中</span></span>
+        <button class="settings-top-btn" id="settingsTopBtn" type="button">API 设置</button><button class="avatar">C</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <section class="chat-panel">
+        <div class="chat-heading">
+          <div>
+            <div class="eyebrow">AI ENGINEERING REVIEW</div>
+            <h1>CATIA 设计评测</h1>
+            <p>让 AI 理解设计意图，并检查模型是否真正实现了它。</p>
+          </div>
+          <div class="model-chip"><span class="pulse"></span> CAVAI^_^</div>
+        </div>
+
+        <div class="messages" id="messages">
+          <div class="welcome-block" id="welcomeBlock">
+            <div class="welcome-mark"><img src="/static/brand_logo.png" alt=""></div>
+            <div class="welcome-kicker">WELCOME TO CAVAI</div>
+            <h2>你的设计意图，由你定义。</h2>
+            <p>上传 CATIA 模型，并描述你希望它实现的功能与设计要求。也可以不输入要求，让 CAVAI 先分析模型并提出功能假设。</p>
+            <div class="welcome-note">
+              <span>01</span><div><b>你定义目标</b><small>不预设夹具、齿轮箱或任何固定产品类型</small></div>
+              <span>02</span><div><b>AI读取模型</b><small>依据几何结构关系及真实多视角图分析</small></div>
+              <span>03</span><div><b>证据驱动评测</b><small>区分已验证、未验证和不符合项</small></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="composer-wrap">
+          <div class="upload-preview hidden" id="uploadPreview">
+            <div class="file-symbol">CAD</div>
+            <div class="file-info"><b id="uploadedName">model.CATProduct</b><small id="uploadedMeta">已添加到本次对话</small></div>
+            <button id="removeFile" class="remove-file" title="移除">×</button>
+          </div>
+          <div class="composer">
+            <textarea id="messageInput" rows="1" placeholder="描述你希望模型实现的功能与要求；也可以上传模型后直接发送“请先分析模型”……"></textarea>
+            <div class="composer-tools">
+              <div class="tool-left">
+                <label class="icon-button" title="上传CATIA模型">
+                  <input id="fileInput" type="file" accept=".CATPart,.CATProduct,.STEP,.STP,.zip,.catpart,.catproduct,.step,.stp">
+                  <span>＋</span><small>上传模型</small>
+                </label>
+                <label class="icon-button" title="可选额外视图；没有手动视图时使用自动生成的四视图">
+                  <input id="viewInput" type="file" accept=".png,.jpg,.jpeg,.webp">
+                  <span>▧</span><small>补充视图(可选)</small>
+                </label>
+                <span class="composer-hint">CATPart · CATProduct · STEP · 自动四视图</span>
+              </div>
+              <button class="secondary-btn" id="localPreviewBtn" type="button" title="只用本机CATIA/OCP，不消耗API Token">本地预览 · 免费</button>
+              <button class="secondary-btn" id="recognizeBtn" type="button">识别用途</button>
+              <button class="send-button" id="sendBtn"><span>开始评测</span><b>↑</b></button>
+            </div>
+          </div>
+          <div class="disclaimer">CAVAI 的结论以可获取的 CATIA/STEP 几何证据为依据。未经几何验证的结构不会被当作已实现功能。</div>
+        </div>
+      </section>
+
+      <aside class="inspector">
+        <div class="inspector-head"><div><div class="eyebrow">REVIEW WORKSPACE</div><h3>本次评测</h3></div><span class="live-tag">LIVE</span></div>
+        <div class="empty-model" id="emptyModel">
+          <div class="cube-icon">◇</div>
+          <b>尚未添加模型</b>
+          <p>上传 CATPart 或 CATProduct<br>开始一次新的设计评测。</p>
+        </div>
+        <div class="model-card hidden" id="modelCard">
+          <div class="model-card-top"><div class="cad-icon">3D</div><span class="file-type" id="fileType">CATPRODUCT</span></div>
+          <b id="sideFileName">Fixture.CATProduct</b>
+          <small id="sideFileSize">等待分析</small>
+          <div class="model-state"><span class="status-dot"></span><span id="modelState">已上传，等待评测</span></div>
+          <a id="autoViewLink" class="model-preview-link hidden" target="_blank" rel="noopener" title="查看本机生成的CAD四视图">
+            <img id="autoViewImage" class="model-preview-image" alt="真实CAD模型等轴测、正视、俯视和右视图">
+            <small>本机生成的真实几何四视图 · 点击放大</small>
+          </a>
+          <a class="geometry-json-link hidden" id="geometryJsonLink" target="_blank" rel="noopener">查看完整几何 JSON ↗</a>
+          <pre id="geometryJsonPreview" class="engineering-json hidden"></pre>
+        </div>
+
+        <div class="section-title">评测流程</div>
+        <div class="steps" id="steps">
+          <div class="step"><span class="step-no">01</span><div><b>模型与设计要求</b><small>上传CATPart/CATProduct并说明目标</small></div><i>○</i></div>
+          <div class="step"><span class="step-no">02</span><div><b>本地 CATIA + OCP</b><small>解析真实几何，完整JSON仅存本机</small></div><i>○</i></div>
+          <div class="step"><span class="step-no">03</span><div><b>Agent 分析设计要求</b><small>自主理解用途、按需检索专业方法</small></div><i>○</i></div>
+          <div class="step"><span class="step-no">04</span><div><b>专业方法与真实CAD取证</b><small>本地优先；需要时获取公开 Skill 并验证实际条件</small></div><i>○</i></div>
+          <div class="step"><span class="step-no">05</span><div><b>组织可读工程报告</b><small>本地结构化整理，原始API正文独立归档</small></div><i>○</i></div>
+        </div>
+
+        <div class="report-versions hidden" id="reportVersions">
+          <div class="section-title">报告版本 · 点击查看</div>
+          <div class="report-version-buttons" id="reportVersionButtons"></div>
+          <small id="reportVersionHint">继续评测始终以最新报告为基础，旧版本不覆盖。</small>
+        </div>
+        <div class="report-preview hidden" id="reportPreview">
+          <div class="section-title">结构化工程数据 · JSON</div>
+          <div class="verdict" id="verdictBox"><span class="verdict-dot"></span><div><b id="verdictText">待评测</b><small id="verdictNote">等待结果</small></div></div>
+          <div class="finding-list" id="findingList"></div>
+        </div>
+
+        <div class="section-title">API 消费与调用记录</div>
+        <div class="usage-widget">
+          <div class="usage-mini" id="usageMini">尚未调用 API</div>
+          <small id="usageCaution">记录每次实际返回的Token；实际费用以 API 官方账单为准。</small>
+          <button type="button" id="usageSideBtn" class="secondary-btn">查看逐笔 Token 日志</button>
+        </div>
+        <div class="inspector-footer">
+          <div class="shield">⬡</div>
+          <div><b>Evidence-first</b><small>事实、推断与未知严格区分</small></div>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<div class="modal-backdrop hidden" id="reportReaderModal">
+  <section class="settings-modal report-reader" role="dialog" aria-modal="true" aria-labelledby="reportReaderTitle">
+    <div class="settings-modal-head">
+      <h2 id="reportReaderTitle">评测报告</h2>
+      <button type="button" class="secondary-btn" id="closeReportReader" aria-label="关闭报告">关闭 ×</button>
+    </div>
+    <div id="reportReaderBody" class="report-reader-body readable-report"></div>
+    <div class="report-file-actions">
+      <a id="reportReaderDownload" class="primary-btn" download>下载 HTML 报告</a>
+      <a id="reportReaderMarkdown" class="secondary-btn" download>Markdown</a>
+      <a id="reportReaderJson" class="secondary-btn" download>证据 JSON</a>
+      <a id="reportReaderOriginal" class="secondary-btn" download>原始 API 正文</a>
+    </div>
+  </section>
+</div>
+<div class="modal-backdrop hidden" id="settingsModal">
+  <section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-modal-head">
+      <div><div class="eyebrow">MODEL PROVIDER</div><h2 id="settingsTitle">API 设置</h2></div>
+      <button class="modal-close" id="closeSettings" type="button">×</button>
+    </div>
+    <p class="settings-intro">配置模型 API。专业 Skill 本地优先；开启下方联网发现后，Agent 可在缺少适用方法时搜索公开 GitHub / Hugging Face。模型 API 请求及 Token 在账本中逐笔记录。</p>
+    <label class="settings-label" for="apiFormat">API 协议</label>
+    <select class="settings-input" id="apiFormat">
+      <option value="chat">OpenAI Chat Completions</option>
+      <option value="responses">OpenAI Responses</option>
+    </select>
+    <label class="settings-label" for="apiBaseUrl">API 地址</label>
+    <input class="settings-input" id="apiBaseUrl" type="url" placeholder="https://api.example.com/v1" autocomplete="url">
+    <label class="settings-label" for="apiKey">API Key</label>
+    <input class="settings-input" id="apiKey" type="password" placeholder="粘贴你的 Key；已保存可留空" autocomplete="new-password">
+    <label class="settings-label" for="apiModel">模型名称</label>
+    <input class="settings-input" id="apiModel" type="text" placeholder="服务商提供的模型 ID" autocomplete="off">
+
+    <details class="simple-limit" id="modelCapacitySettings"><summary>模型能力（自动读取，未知时手动填写）</summary>
+    <label class="settings-label" for="modelProfile">模型档案（可选）</label>
+    <input class="settings-input" id="modelProfile" list="modelProfileOptions" autocomplete="off" placeholder="自动识别；中转别名可选实际模型">
+    <datalist id="modelProfileOptions"></datalist>
+    <button class="secondary-btn" id="refreshModelCatalog" type="button">查询公开模型目录</button>
+    <p class="settings-hint" id="modelProfileHint">不改变发送给供应商的模型 ID。无可靠档案时，直接手动填写下方两项。</p>
+    <label class="settings-label" for="contextWindowTokens">模型上下文容量（Token）</label>
+    <input class="settings-input" type="number" id="contextWindowTokens" min="0" max="10000000" step="1" value="0"/>
+    <p class="settings-hint">0 为公开模型目录；未知或自定义别名按服务商实际容量填写。</p>
+    <label class="settings-label" for="maxOutputTokens">单次最大输出容量（Token）</label>
+    <input class="settings-input" id="maxOutputTokens" type="number" min="0" max="10000000" step="1" value="0"/>
+    <p class="settings-hint" id="outputCapacityHint">0 为自动，按公开能力档案规划。输出容量不是实际消耗。</p>
+    <label class="settings-label" for="visionMode">图像输入能力</label>
+    <select class="settings-input" id="visionMode">
+      <option value="auto">自动识别（未知接口仅发送JSON）</option>
+      <option value="text">仅文本 JSON</option>
+      <option value="vision">支持视觉：JSON + CAD视图</option>
+    </select>
+    </details>
+    <div class="simple-limit">
+      <label class="simple-limit-switch" for="skillOnline">
+        <input type="checkbox" id="skillOnline">
+        <span class="simple-switch-track"></span>
+        <span class="simple-limit-title">允许联网发现公开专业 Skill</span>
+      </label>
+      <p class="simple-limit-hint">本地方法不足时，由 Agent 提交抽象专业关键词到 GitHub / Hugging Face。不开启则只用预装及缓存文档。不得搜索私有文件名、坐标、项目要求或密钥；外部脚本不执行。</p>
+    </div>
+    <div class="simple-limit">
+      <label class="simple-limit-switch" for="limitsEnabled">
+        <input type="checkbox" id="limitsEnabled">
+        <span class="simple-switch-track"></span>
+        <span class="simple-limit-title">限制 Token 和请求次数</span>
+      </label>
+      <p class="simple-limit-hint" id="limitHint">关闭：不设用户总预算上限；保留无进展重复检测和SDK窗口安全边界。</p>
+      <div id="limitsFields" class="limit-fields hidden">
+        <label class="settings-label" for="maxTurnTokens">本次评测最多 Token（估算）</label>
+        <input class="settings-input" id="maxTurnTokens" type="number" min="1000" max="1000000000" step="1000" value="90000">
+        <label class="settings-label" for="maxRequests">本次评测最多 API 请求次数</label>
+        <input class="settings-input" id="maxRequests" type="number" min="1" max="100000" step="1" value="8">
+        <p class="simple-limit-hint">Token 在发送前估算；多轮调用会累计计算，达到你设定的限制就停止，不自动重试。</p>
+      </div>
+    </div>
+    <div class="settings-note" id="settingsNote">尚未配置 API。</div>
+    <div class="settings-actions">
+      <button class="secondary-btn" id="testApiBtn" type="button">测试工具闭环</button>
+      <button class="primary-btn" id="saveApiBtn" type="button">保存设置</button>
+    </div>
+    <div class="settings-footnote">API Key不会返回到网页。请只在本机使用，不要将本地服务暴露到公网。</div>
+  </section>
+</div>
+
+<div class="modal-backdrop hidden" id="historyModal">
+  <section class="history-modal" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+    <div class="settings-modal-head">
+      <div><div class="eyebrow">LOCAL REVIEW ARCHIVE</div><h2 id="historyTitle">评测历史</h2></div>
+      <button class="modal-close" id="closeHistory" type="button" aria-label="关闭历史">×</button>
+    </div>
+    <p class="settings-intro">记录保存在当前电脑。选择历史记录可恢复模型、对话和报告版本；打开历史不会重新解析模型或消耗 API Token。</p>
+    <div class="history-list" id="historyList">正在读取本地评测历史……</div>
+    <div class="settings-actions"><button class="secondary-btn" id="refreshHistory" type="button">刷新历史</button></div>
+  </section>
+</div>
+
+<div class="modal-backdrop hidden" id="usageModal">
+  <section class="usage-modal" role="dialog" aria-modal="true" aria-labelledby="usageTitle">
+    <div class="settings-modal-head">
+      <div><div class="eyebrow">API USAGE AUDIT</div><h2 id="usageTitle">Token / 费用逐笔账本</h2></div>
+      <button class="modal-close" id="closeUsage" type="button">×</button>
+    </div>
+    <p class="settings-intro">逐笔记录请求时间、输入/输出 Token、返回状态和错误。失败不会抹掉此前已成功的调用；日志不保存 API 密钥或完整几何文件。</p>
+    <div class="usage-overview" id="usageOverview">正在读取……</div>
+    <div class="usage-log-table" id="usageLogTable">暂无记录</div>
+    <div class="settings-actions"><button class="secondary-btn" id="refreshUsage" type="button">刷新</button><a class="primary-btn" href="/api/usage/download" download>导出原始 JSONL 日志</a></div>
+    <p class="settings-disclaimer">本地记录实际返回的 Token 用量和调用状态；实际扣款请以服务商账单为准。超时等异常可能产生费用，标为“未知”，不记成零。</p>
+  </section>
+</div>
+<div class="modal-backdrop hidden" id="capabilityModal">
+  <section class="usage-modal capability-modal" role="dialog" aria-modal="true" aria-labelledby="capabilityTitle">
+    <div class="settings-modal-head">
+      <div><div class="eyebrow">CAPABILITY LIBRARY</div><h2 id="capabilityTitle">专业能力库</h2></div>
+      <button class="modal-close" id="closeCapability" type="button">×</button>
+    </div>
+    <p class="settings-intro">预装公开方法与运行时缓存独立管理。Skill 正文不等于已验证求解器；本地经验仅为可复用调查方法，不会自动成为强制 Rule。</p>
+    <div id="capabilitySummary" class="capability-summary"></div>
+    <h3>专业 Skill</h3><div id="capabilityList"></div>
+    <h3>跨模型经验候选</h3><div id="experienceList"></div>
+    <div class="settings-actions"><button class="secondary-btn" id="refreshCapability" type="button">刷新本地库</button></div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+<script src="/frontend/app.js?v=050"></script>
+</body>
+</html>

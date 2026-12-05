@@ -1,0 +1,23 @@
+{
+  "api_format": "chat",
+  "model_profile": "",
+  "deepseek_thinking": false,
+  "tool_mode": "native",
+  "limits_enabled": false,
+  "staged_review_enabled": false,
+  "vision_mode": "auto",
+  "skill_online": true,
+  "context_window_tokens": 0,
+  "max_requests": 8,
+  "max_request_est_tokens": 32000,
+  "max_turn_est_tokens": 90000,
+  "max_output_tokens": 0,
+  "max_cost_cny": null,
+  "price_input_cny_million": null,
+  "price_output_cny_million": null,
+  "price_cached_cny_million": null,
+  "base_url": "https://api.deepseek.com/v1",
+  "api_key": "sk-043f4121529b474f9483aa444cca1ac0",
+  "model": "deepseek-flash",
+  "output_capacity_schema": 1
+}
