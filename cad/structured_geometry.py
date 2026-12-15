@@ -10,7 +10,7 @@ SCHEMA = "cavai-structured-cad-0.3.1-direct"
 GEOMETRY_KEYS = (
     "backend","source_format","coordinate_unit","solid_count","face_count","edge_count",
     "bounding_box_mm","face_type_counts","edge_type_counts","cylindrical_face_counts",
-    "hole_candidate_count","hole_candidates","solids","faces","edges","feature_graph",
+    "rotary_sections","hole_candidate_count","hole_candidates","solids","faces","edges","feature_graph",
     "structured_topology","extraction","local_rules","method_notes","geometry_scope_note",
     "catia_body_count","catia_bodies","assembly_root_name",
 )
@@ -22,7 +22,7 @@ def extract_details(shape, face_map, edge_map, solids):
         valid = BRepCheck_Analyzer(shape).IsValid()
         rules.append({"rule_id":"OCCT_BREP_VALIDITY",
                       "status":"pass" if valid else "fail",
-                      "scope":"OCCT几何与拓扑有效性，不是整体设计验收",
+                      "scope":"OCCT导入形状的几何与拓扑有效性",
                       "source":"OCP.BRepCheck.BRepCheck_Analyzer"})
     except Exception as exc:
         rules.append({"rule_id":"OCCT_BREP_VALIDITY","status":"not_evaluated",
@@ -77,7 +77,7 @@ def extract_details(shape, face_map, edge_map, solids):
     return topology, info, rules
 
 def packet(inspection):
-    """The complete structured data packet sent to the first model request.
+    """The complete structured data packet kept for local, exact field queries.
 
     Includes all records in the declared geometry schema, not a sample of
     faces/edges. No raw CAD file, BREP text, local filesystem path, or preview

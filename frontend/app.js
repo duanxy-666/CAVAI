@@ -1,23 +1,19 @@
 const $ = (id) => document.getElementById(id);
 let sessionId = null;
 let currentFileId = null;
-let currentFileName = null;
+let uploading = false;
 let busy = false;
 let reportVersions = []; // immutable local Agent report references, newest last
 let displayedReportId = null;
 let resumeGoal = '';
 
 function updateReviewButton() {
-  const label = $("sendBtn")?.querySelector("span");
-  if (!label) return;
-  label.textContent = busy ? "处理中" : (resumeGoal ? "继续未完成评测" : reportVersions.length ? "继续评测" : "开始评测");
-  if ($("messageInput") && !busy) {
-    $("messageInput").placeholder = resumeGoal ? "留空继续原任务；输入新要求则按新目标评测。" : reportVersions.length
-      ? "看完报告后，在这里补充设计要求或纠正结论，继续基于原模型评测……"
-      : "描述模型设计要求；不填写也可直接开始评测……";
-  }
+  const input = $("messageInput");
+  $("sendBtn").disabled = busy || uploading || !currentFileId || !(input.value.trim() || resumeGoal);
+  $("sendBtn").querySelector("span").textContent = busy ? "评测中" : (!input.value.trim() && resumeGoal ? "继续评测" : "发送");
+  input.placeholder = resumeGoal ? "留空继续原任务，或输入新的评测问题"
+    : reportVersions.length ? "接着追问、补充尺寸或要求复核…" : "描述要核查的尺寸、功能或装配条件";
 }
-
 
 function toast(message) {
   const el = $("toast");
@@ -26,7 +22,7 @@ function toast(message) {
   setTimeout(() => el.classList.remove("show"), 2800);
 }
 
-function addMessage(role, text, label) {
+function addMessage(role, text) {
   $("welcomeBlock")?.remove();
   const row = document.createElement("div");
   row.className = "message-row " + role;
@@ -74,7 +70,8 @@ function addReviewResult(state,raw,reportId) {
   const completed=state.execution==="completed";
   const rows=Array.isArray(state.findings)?state.findings:[];
   const conflicts=rows.filter(x=>x.status==="contradicted" && (x.finding_kind||"necessary_condition")==="necessary_condition");
-  const other=rows.filter(x=>x.status!=="contradicted");
+  const measured=rows.filter(x=>x.finding_kind==="observation"&&x.status==="supported");
+  const other=rows.filter(x=>x.status!=="contradicted"&&!measured.includes(x));
   const header=element("div","review-result-header");
   header.append(element("strong","",completed?"工程评测结果":"阶段成果 · 本轮已结束"));
   const stateText=completed?(state.coverage?.review_status==="partial"?"部分验证":"已返回报告"):"未完成全部评测";
@@ -91,7 +88,7 @@ function addReviewResult(state,raw,reportId) {
   const statusLabels={contradicted:"条件不成立",supported:"条件支持",insufficient:"未验证",not_applicable:"不适用"};
   function card(f){
     const c=element("section","review-issue");
-    const label=f.finding_kind==="risk"?"工程风险":f.finding_kind==="optimization"?"优化建议":statusLabels[f.status]||f.status;
+    const label=f.finding_kind==="observation"?"测量结论":f.finding_kind==="risk"?"工程风险":f.finding_kind==="optimization"?"优化建议":statusLabels[f.status]||f.status;
     c.append(element("span","review-issue-status",label));
     c.append(element("h4","review-issue-title",f.title||f.condition));
     if(f.location)c.append(element("p","review-location",`位置：${f.location}`));
@@ -105,7 +102,7 @@ function addReviewResult(state,raw,reportId) {
     d.append(element("p","",`证据：${(f.evidence_ids||[]).join("、")}`));
     c.append(d);return c;
   }
-  conflicts.forEach(f=>box.append(card(f)));
+  for(const f of [...conflicts,...measured])box.append(card(f));
   if(other.length){
     const d=element("details","review-evidence");
     d.append(element("summary","",`其他 ${other.length} 项判断与未验证条件`));
@@ -117,15 +114,19 @@ function addReviewResult(state,raw,reportId) {
     d.append(element("summary","","查看运行说明"));
     const body=element("div","review-original-text");body.textContent=raw;d.append(body);box.append(d);
   }
-  if(reportId){
-    const a=element("button","primary-btn review-open","查看完整工程报告");
-    a.type="button";a.addEventListener("click",()=>viewReportVersion(reportId));box.append(a);
+  const actions = element("div","review-actions");
+  if (reportId) {
+    const report = element("button","primary-btn","查看完整工程报告");
+    report.type = "button";
+    report.addEventListener("click",() => viewReportVersion(reportId));
+    actions.append(report);
   }
-  if(state.stage_download_url){
-    const stage=element("a","review-download","下载阶段成果及模型实际输出");
-    stage.href=state.stage_download_url;box.append(stage);
+  if (state.stage_download_url) {
+    const stage = element("a","review-download","下载阶段成果");
+    stage.href = state.stage_download_url;
+    actions.append(stage);
   }
-  box.append(element("p","review-result-meta","记录状态不是整体验收；用途假设及未验证范围见实际报告或证据。"));
+  if (actions.childElementCount) box.append(actions);
   row.append(box);$("messages").append(row);$("messages").scrollTop=$("messages").scrollHeight;
 }
 async function localRead(url,timeout=4000) {
@@ -145,699 +146,476 @@ function newTraceId() {
   return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 }
 
-function renderTaskChecklist(container, state, archived = false) {
-  if (!container) return;
-  container.replaceChildren();
-  if (!state || !Array.isArray(state.nodes)) {
-    container.classList.add("hidden");
+const traceLabels = {running:"执行中",ok:"完成",error:"失败",warning:"注意",stopped:"停止"};
+let activeTrace = null;
+let runningTrace = null;
+
+function resetTrace() {
+  activeTrace = null;
+  $("traceRows").replaceChildren();
+  $("traceSummary").hidden = true;
+  $("traceUsage").hidden = true;
+  $("exportTrace").hidden = true;
+  $("followTrace").hidden = true;
+  $("copyTrace").disabled = true;
+  renderTraceDetail();
+}
+
+function showTrace(id, status, usage) {
+  const state = {id, rows:new Map(), rev:0, selected:null, tab:"summary", follow:true, pending:null};
+  activeTrace = state;
+  $("traceRows").replaceChildren();
+  $("traceSummary").hidden = true;
+  $("traceUsage").hidden = true;
+  $("followTrace").hidden = true;
+  const link = $("exportTrace");
+  link.href = "/api/traces/" + encodeURIComponent(id);
+  link.download = "CAVAI-trace-" + id.slice(0, 8) + ".json";
+  link.hidden = true;
+  if (usage) renderTraceUsage(usage);
+  renderTraceDetail();
+  refreshTrace(state, status !== "running");
+  return state;
+}
+
+function selectTraceRow(id, follow = false) {
+  if (!activeTrace) return;
+  activeTrace.selected = id;
+  activeTrace.follow = follow;
+  for (const entry of activeTrace.rows.values()) {
+    entry.button.setAttribute("aria-pressed", String(entry.row.id === id));
+  }
+  $("followTrace").hidden = follow || activeTrace.rows.size < 2;
+  renderTraceDetail();
+}
+
+function renderTraceDetail() {
+  const state = activeTrace;
+  const row = state?.rows.get(state.selected)?.row;
+  const tab = state?.tab || "summary";
+  $("traceTabs").querySelectorAll("[data-tab]").forEach(button =>
+    button.setAttribute("aria-pressed", String(button.dataset.tab === tab)));
+  const panel = $("traceDetail");
+  panel.replaceChildren();
+  $("copyTrace").disabled = !row;
+  if (!row) {
+    panel.append(element("p","muted",state ? "等待执行记录…" : "发送问题后可查看每一步的输入、输出和耗时。"));
     return;
   }
-  if(state.schema==="cavai-harness-work-2"){
-    container.classList.remove("hidden");
-    const h=element("div","task-checklist-header");
-    h.append(element("strong","",archived?"已保存工程成果":"持续工程评测"));
-    h.append(element("span","",`${state.findings?.length||0} 项判断 · ${state.evidence_count||0} 条证据`));
-    container.append(h);
-    const c=state.coverage||{};
-    container.append(element("p","task-caption",`窗口已返回 ${c.received||0}/${c.total||0} · 自然完成 ${c.read||0} · 当前 ${state.current_unit||"准备"}`));
-    const important=(state.findings||[]).filter(f=>f.status==="contradicted");
-    important.slice(0,3).forEach(f=>{
-      const item=element("div","review-issue");
-      item.append(element("strong","",f.title));
-      item.append(element("p","review-consequence",f.consequence||""));
-      container.append(item);
-    });
-    if(state.output_count){
-      const d=element("details","review-evidence");
-      d.append(element("summary","",`实际模型输出 ${state.output_count} 条 · 最近结果`));
-      for(const row of state.recent_outputs||[]){
-        d.append(element("strong","",row.unit_id));
-        d.append(element("p","",row.text+(row.truncated?"…［完整原文见阶段成果］":"")));
-      }
-      container.append(d);
-    }
-    if(state.stage_save_error)container.append(element("p","review-consequence",state.stage_save_error));
-    if(state.stage_download_url){
-      const a=element("a","review-download","下载已取得的阶段成果");
-      a.href=state.stage_download_url;container.append(a);
-    }
+  $("copyTrace").disabled = tab !== "summary" && row[tab] == null;
+  if (tab !== "summary") {
+    if (row[tab] != null) panel.append(element("pre","",JSON.stringify(row[tab],null,2)));
+    else panel.append(element("p","muted",tab === "output" && row.status === "running" ? "正在等待返回…" : "此步骤没有记录该字段。"));
     return;
   }
-  if(state.schema==="cavai-harness-work-1"){
-    container.classList.remove("hidden");
-    const h=element("div","task-checklist-header");
-    h.append(element("strong","",archived?"已保存工作记忆":"本轮工程工作"));
-    h.append(element("span","",`${state.findings?.length||0} 项判断 · ${state.evidence_count||0} 条证据`));
-    container.append(h);
-    const c=state.coverage||{};
-    container.append(element("p","task-caption",`几何输入 ${c.read||0}/${c.total||0} · 已复用读取 ${c.reused_readings||0} · 运行状态 ${state.execution==="running"?"执行中":state.execution==="completed"?"已结束":"已停止"}`));
-    return;
+  const time = Number.isFinite(row.ms) ? " · " + Math.round(row.ms) + " ms" : "";
+  panel.append(element("h3","",row.title),element("p","muted",(traceLabels[row.status] || row.status) + time));
+  if (row.note) panel.append(element("p",row.status === "error" ? "trace-error" : "",row.note));
+  if (row.output && row.kind === "tool") {
+    const ref = row.output.evidence_id || row.output.id;
+    if (ref) panel.append(element("p","muted","记录编号 " + ref));
   }
-  container.classList.remove("hidden");
-  const header = document.createElement("div");
-  header.className = "task-checklist-header";
-  const title = document.createElement("strong");
-  title.textContent = archived ? "上次评测任务清单" : "本轮动态评测任务";
-  const count = document.createElement("span");
-  count.textContent = `${state.reviewed || 0} / ${state.total || 0} 已检查`;
-  header.append(title, count);
-  container.append(header);
-  const caption = document.createElement("p");
-  caption.className = "task-caption";
-  caption.textContent = "任务由 Agent 按当前模型和要求登记；勾选仅代表已有证据的检查记录，不代表设计合格。";
-  container.append(caption);
-  if (!state.nodes.length) {
-    const empty = document.createElement("p");
-    empty.className = "task-caption";
-    empty.textContent = state.audit ? "本轮未建立动态检查节点。" : "等待 Agent 登记适用的检查任务…";
-    container.append(empty);
-  }
-  const legend = {pending:["○","待执行"],active:["◌","进行中"],reviewed:["✓","已检查"],
-    blocked:["!","未完成 / 受阻"],not_applicable:["–","不适用"],needs_review:["○","待复核"]};
-  for (const task of state.nodes) {
-    const [mark, label] = legend[task.status] || ["○","未知状态"];
-    const row = document.createElement("div");
-    row.className = "task-node task-" + (legend[task.status] ? task.status : "pending");
-    const icon = document.createElement("span");
-    icon.className = "task-node-icon";
-    icon.textContent = mark;
-    const body = document.createElement("div");
-    body.className = "task-node-body";
-    const name = document.createElement("strong");
-    name.textContent = `${task.id} · ${task.title}`;
-    const criterion = document.createElement("small");
-    criterion.textContent = task.criterion || "";
-    body.append(name, criterion);
-    if (task.note) {
-      const note = document.createElement("small");
-      note.textContent = task.note;
-      body.append(note);
-    }
-    if (Array.isArray(task.evidence_ids) && task.evidence_ids.length) {
-      const refs = document.createElement("small");
-      refs.className = "task-evidence";
-      refs.textContent = "证据：" + task.evidence_ids.join("、");
-      body.append(refs);
-    }
-    const tag = document.createElement("span");
-    tag.className = "task-node-status";
-    tag.textContent = label;
-    row.append(icon, body, tag);
-    container.append(row);
-  }
-  if (state.audit) {
-    const audit = document.createElement("p");
-    audit.className = "task-audit";
-    audit.textContent = state.audit.complete
-      ? "自检：本轮已登记的任务均已处理，证据引用与依赖有效。"
-      : `自检：${(state.audit.issues || []).length} 项待解决或未覆盖；保留实际状态。`;
-    container.append(audit);
+  // Match entity IDs only from tool arguments/returns and only against the same CAD source.
+  const source = [...state.rows.values()].find(({row}) => row.kind === "agent" && row.output?.source_sha256)?.row.output.source_sha256;
+  const faces = row.kind === "tool" ? faceIds([row.input,row.output]) : [];
+  if (source && faces.length && currentFileId) {
+    const locate = element("button","secondary-btn","定位关联面");
+    locate.type = "button";
+    locate.addEventListener("click",() => locateFaces(currentFileId,faces,source));
+    panel.append(locate);
   }
 }
 
-function createTracePanel(mode,traceId) {
-  const details = document.createElement("details");
-  details.className = "analysis-trace";
-  details.open = true;
-  const heading = document.createElement("summary");
-  heading.textContent = mode === "intent" ? "用途识别过程 · 正在运行" : "Agent 分析过程 · 正在运行";
-  const note = document.createElement("p");
-  note.className = "trace-note";
-  note.textContent = "实时展示本地几何解析、Skill / 工具调用和 API 请求。模型未公开的内部思维不会伪造显示。";
-  const list = document.createElement("ol");
-  list.className = "trace-steps";
-  const tasks = document.createElement("div");
-  tasks.className = "task-checklist hidden";
-  const usage=element("p","trace-note");
-  const waiting=element("p","trace-note");
-  const stop=element("button","review-state-label","停止本轮");
-  stop.type="button";
-  stop.addEventListener("click",async()=>{
-    stop.disabled=true;
-    try{
-      const response=await fetch("/api/runs/"+traceId+"/stop",{method:"POST"});
-      if(!response.ok)throw new Error("当前运行未就绪或已结束");
-      stop.textContent="已请求停止";
-    }catch(error){stop.disabled=false;toast(error.message);}
-  });
-  let lastUsage="";
-  details.append(heading,note,waiting,stop,tasks,list,usage);
-  $("messages").appendChild(details);
-  $("messages").scrollTop = $("messages").scrollHeight;
-  return {
-    renderTasks(state) { renderTaskChecklist(tasks, state); },
-    finish(status) {
-      heading.textContent="Agent 分析过程 · "+(status==="completed"?"已完成":status==="partial"?"部分完成":status==="unknown"?"连接状态待确认":"已结束");
-      stop.disabled=true;waiting.textContent="";
-      details.open=false;
-    },
-    renderUsage(u) {
-      if(!u)return;
-      usage.textContent=`API ${u.calls||0} 次 · 输入 ${fmtNum(u.prompt_tokens||0)} / 输出 ${fmtNum(u.completion_tokens||0)} Token · 缓存输入 ${fmtNum(u.cached_input_tokens||0)} · 本地证据复用 ${u.local_geometry_cache_hits||0} 次 · 追踪ID ${u.turn_id||""}`;
-    },
-    render(snapshot) {
-      if(snapshot.pending_request){
-        const p=snapshot.pending_request;
-        waiting.textContent=`正在等待第 ${p.round} 次 API 响应 · ${p.unit_id} · 已等待 ${p.elapsed_seconds} 秒`;
-      }else waiting.textContent=snapshot.stop_requested?"正在结束本地运行":"当前无等待中的 API 请求";
-      if(snapshot.usage){
-        this.renderUsage(snapshot.usage);
-        const tag=JSON.stringify([snapshot.usage.calls,snapshot.usage.successful_requests,snapshot.usage.failed_requests,snapshot.usage.prompt_tokens,snapshot.usage.completion_tokens]);
-        if(tag!==lastUsage){lastUsage=tag;refreshUsageMini();}
+async function refreshTrace(state, final = false) {
+  if (state !== activeTrace) return;
+  if (state.pending) {
+    if (!final) return;
+    await state.pending;
+    if (state !== activeTrace) return;
+  }
+  state.pending = (async () => {
+    try {
+      const result = await localRead("/api/traces/" + encodeURIComponent(state.id) + "?after=" + state.rev);
+      if (!result || state !== activeTrace) return;
+      if (result.missing && final && !state.rows.size) {
+        $("traceDetail").replaceChildren(element("p","muted","此轮没有保存的调用明细。"));
+        return;
       }
-      stop.disabled=Boolean(snapshot.done||snapshot.stop_requested);
-      if (snapshot.task_state) renderTaskChecklist(tasks, snapshot.task_state);
-      const items = Array.isArray(snapshot.events) ? snapshot.events : [];
-      list.replaceChildren();
-      items.forEach(item => {
-        const row = document.createElement("li");
-        row.className = "trace-step trace-" + (item.kind || "step");
-        const label = document.createElement("strong");
-        label.textContent = item.label || "分析中";
-        row.appendChild(label);
-        if (item.detail) {
-          const detail = document.createElement("small");
-          detail.textContent = item.detail;
-          row.appendChild(detail);
+      state.rev = result.rev || state.rev;
+      const updated = new Set();
+      for (const row of result.rows || []) {
+        updated.add(row.id);
+        let entry = state.rows.get(row.id);
+        if (!entry) {
+          const button = element("button","trace-entry");
+          const item = element("li","");
+          button.type = "button";
+          button.setAttribute("aria-pressed","false");
+          button.addEventListener("click",() => selectTraceRow(row.id));
+          item.append(button);
+          $("traceRows").append(item);
+          entry = {button};
+          state.rows.set(row.id,entry);
         }
-        list.appendChild(row);
-      });
-      if (snapshot.done) {
-        heading.textContent = snapshot.status === "completed"
-          ? "Agent 分析过程 · 已完成" : snapshot.status === "partial"
-          ? "Agent 分析过程 · 部分完成" : "Agent 分析过程 · 已停止";
-        details.open=false;
+        entry.row = row;
+        entry.button.dataset.status = row.status;
+        entry.button.title = row.title + " · " + (traceLabels[row.status] || row.status);
+        entry.button.replaceChildren(element("span","trace-dot"),element("span","trace-label",row.title));
       }
-      $("messages").scrollTop = $("messages").scrollHeight;
+      if (!state.rows.size) return;
+      $("exportTrace").hidden = false;
+      if ((state.follow || state.selected === null) && updated.size) {
+        const lastId = Math.max(...state.rows.keys());
+        selectTraceRow(lastId,true);
+        $("traceRows").scrollTop = $("traceRows").scrollHeight;
+      } else if (updated.has(state.selected)) renderTraceDetail();
+    } catch (_) {
+      if (final && state === activeTrace && !state.rows.size)
+        $("traceDetail").replaceChildren(element("p","trace-error","无法读取调用明细。"));
     }
-  };
+  })();
+  try { await state.pending; }
+  finally { state.pending = null; }
 }
 
-function showAutoView(fileId, enabled) {
-  const el = $("autoViewLink");
-  const image = $("autoViewImage");
-  if (!el || !image) return;
-  if (!fileId || !enabled) {
-    el.classList.add("hidden");
-    image.removeAttribute("src");
+function renderTraceUsage(u) {
+  if (!u) return;
+  const label = $("traceUsage");
+  label.hidden = false;
+  label.textContent = `API ${u.calls || 0} 次 · 输入 ${fmtNum(u.prompt_tokens || 0)} / 输出 ${fmtNum(u.completion_tokens || 0)} Token · 缓存 ${fmtNum(u.cached_input_tokens || 0)}`;
+}
+
+function renderProgress(snapshot, trace) {
+  refreshTrace(trace);
+  renderTraceUsage(snapshot.usage);
+  const label = $("traceSummary");
+  const pending = snapshot.pending_request;
+  const latest = snapshot.events?.at(-1);
+  label.hidden = !pending && !latest;
+  label.textContent = pending
+    ? `等待第 ${pending.round} 次 API 响应 · ${pending.elapsed_seconds} 秒`
+    : latest?.label || "";
+  $("stopBtn").disabled = Boolean(snapshot.done || snapshot.stop_requested);
+}
+
+function setRunState(status) {
+  const labels = {idle:"待评测",running:"评测中",completed:"已完成",partial:"部分完成",
+                  incomplete:"未完成",failed:"失败",unknown:"状态待确认"};
+  $("runState").dataset.status = status;
+  $("runState").textContent = labels[status] || labels.unknown;
+}
+
+$("traceTabs").addEventListener("click", event => {
+  const tab = event.target.closest("[data-tab]");
+  if (tab && activeTrace) {
+    activeTrace.tab = tab.dataset.tab;
+    renderTraceDetail();
+  }
+});
+$("followTrace").addEventListener("click",() => {
+  if (activeTrace?.rows.size) selectTraceRow(Math.max(...activeTrace.rows.keys()),true);
+});
+$("copyTrace").addEventListener("click",async () => {
+  const row = activeTrace?.rows.get(activeTrace.selected)?.row;
+  if (!row) return;
+  const tab = activeTrace.tab;
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(tab === "summary" ? row : row[tab],null,2));
+    toast("已复制");
+  } catch (_) { toast("未能写入剪贴板，可以选中详情文字手动复制。"); }
+});
+$("stopBtn").addEventListener("click",async () => {
+  if (!runningTrace) return;
+  $("stopBtn").disabled = true;
+  try {
+    const response = await fetch("/api/runs/" + encodeURIComponent(runningTrace) + "/stop",{method:"POST"});
+    if (!response.ok) throw Error("本轮尚未就绪或已结束");
+    $("stopBtn").textContent = "正在停止";
+  } catch (error) {
+    $("stopBtn").disabled = false;
+    toast(error.message);
+  }
+});
+
+function faceIds(value) {
+  return [...new Set(JSON.stringify(value).match(/\bF\d{6}\b/g) || [])];
+}
+
+let meshViewer = null;
+let loadedMesh = null;
+let previewGeneration = 0;
+let previewPending = null;
+
+function getMeshViewer() {
+  if (meshViewer) return meshViewer;
+  if (typeof PartViewer !== "function") return null;
+  try {
+    meshViewer = new PartViewer($("meshCanvas"),$("meshSelection"));
+    meshViewer.onselect = ids => {
+      $("isolateMesh").disabled = !ids.length;
+      $("isolateMesh").setAttribute("aria-pressed","false");
+      $("isolateMesh").textContent = "隔离选中面";
+    };
+    return meshViewer;
+  } catch (_) {
+    return null;
+  }
+}
+
+function resetPreview(message = "上传模型后在这里查看三维几何") {
+  previewGeneration++;
+  previewPending = null;
+  loadedMesh = null;
+  meshViewer?.load({faces:[]});
+  $("meshSelection").textContent = "";
+  $("meshStatus").hidden = false;
+  $("meshStatus").textContent = message;
+  $("resetMesh").disabled = true;
+  $("topMesh").disabled = true;
+  $("meshUnits").hidden = true;
+  $("autoViewLink").hidden = true;
+  $("geometryJsonLink").hidden = true;
+}
+
+function loadPreview(fileId) {
+  resetPreview("正在生成本地三维预览…");
+  const viewer = getMeshViewer();
+  if (!viewer) {
+    $("meshStatus").textContent = "三维预览组件加载失败。可刷新页面后重试，也可继续评测。";
     return;
   }
-  const url = "/api/models/" + encodeURIComponent(fileId) + "/preview";
-  el.href = url;
-  image.src = url;
-  image.onerror = () => el.classList.add("hidden");
-  el.classList.remove("hidden");
+  const generation = previewGeneration;
+  previewPending = (async () => {
+    try {
+      const route = "/api/models/" + encodeURIComponent(fileId);
+      const response = await fetch(route + "/mesh",{cache:"no-store"});
+      const mesh = await response.json();
+      if (generation !== previewGeneration || fileId !== currentFileId) return;
+      if (!response.ok) throw Error(mesh.detail || "三维预览不可用");
+      loadedMesh = {fileId, sha:mesh.sha, faces:new Set(mesh.faces.map(f => f.id))};
+      viewer.load(mesh);
+      $("meshStatus").hidden = true;
+      $("meshUnits").hidden = false;
+      $("resetMesh").disabled = false;
+      $("topMesh").disabled = false;
+      $("geometryJsonLink").href = route + "/geometry";
+      $("geometryJsonLink").hidden = false;
+      $("autoViewLink").href = route + "/preview";
+      $("autoViewLink").hidden = !mesh.preview_available;
+    } catch (error) {
+      if (generation === previewGeneration) $("meshStatus").textContent = error.message;
+    } finally {
+      if (generation === previewGeneration) previewPending = null;
+    }
+  })();
+  return previewPending;
 }
+
+async function locateFaces(fileId,faces,expectedSha) {
+  if (!fileId || fileId !== currentFileId) return toast("请从历史中打开该证据对应的模型。");
+  if (!loadedMesh) await (previewPending || loadPreview(fileId));
+  if (!loadedMesh || loadedMesh.fileId !== fileId) return toast("当前没有可定位的三维预览。");
+  if (loadedMesh.sha !== expectedSha) return toast("模型来源与证据不一致，无法定位原面编号。");
+  const selected = faces.filter(id => loadedMesh.faces.has(id));
+  if (!selected.length) return toast("当前模型未找到对应面。");
+  $("reportReaderModal").classList.add("hidden");
+  meshViewer.select(selected);
+  $("meshTitle").scrollIntoView({block:"nearest"});
+}
+
+$("resetMesh").addEventListener("click",() => meshViewer?.reset());
+$("topMesh").addEventListener("click",() => meshViewer?.reset(true));
+$("isolateMesh").addEventListener("click",() => {
+  if (!meshViewer) return;
+  meshViewer.isolated = !meshViewer.isolated;
+  $("isolateMesh").setAttribute("aria-pressed",String(meshViewer.isolated));
+  $("isolateMesh").textContent = meshViewer.isolated ? "显示全部面" : "隔离选中面";
+  meshViewer.draw();
+});
 
 function setBusy(value) {
   busy = value;
-  $("sendBtn").disabled = value;
-  $("recognizeBtn").disabled = value;
-  $("localPreviewBtn").disabled = value;
+  $("fileInput").disabled = value || uploading;
+  $("viewInput").disabled = value || uploading;
+  $("newChatBtn").disabled = value || uploading;
+  $("removeFile").disabled = value || uploading;
+  $("stopBtn").hidden = !value;
+  $("stopBtn").disabled = true;
+  if (value) $("stopBtn").textContent = "停止";
   updateReviewButton();
 }
 
-function setStep(index, state) {
-  const steps = [...$("steps").querySelectorAll(".step")];
-  if (!steps[index]) return;
-  steps[index].classList.remove("active", "done");
-  if (state) steps[index].classList.add(state);
-  steps[index].querySelector("i").textContent = state === "done" ? "✓" : state === "active" ? "◌" : "○";
+function showModel(name, status) {
+  $("uploadedName").textContent = name || "未上传模型";
+  $("uploadedName").title = name || "";
+  $("modelState").textContent = status || "STEP · STL · CATIA · ZIP";
+  $("removeFile").hidden = !currentFileId;
 }
 
-function resetSteps() {
-  [...$("steps").querySelectorAll(".step")].forEach((step) => {
-    step.classList.remove("active", "done");
-    step.querySelector("i").textContent = "○";
-  });
-  $("reportPreview").classList.add("hidden");
-}
-
-function showUpload(file) {
-  $("uploadPreview").classList.remove("hidden");
-  $("uploadedName").textContent = file.name;
-  $("uploadedMeta").textContent = "正在上传到本地工作空间…";
-  $("emptyModel").classList.add("hidden");
-  $("modelCard").classList.remove("hidden");
-  $("sideFileName").textContent = file.name;
-  $("sideFileSize").textContent = formatBytes(file.size);
-  $("fileType").textContent = file.name.split(".").pop().toUpperCase();
-  $("modelState").textContent = "正在上传";
-  $("geometryJsonLink")?.classList.add("hidden");
-  $("geometryJsonPreview")?.classList.add("hidden");
-}
-
-function formatBytes(bytes) {
-  if (bytes < 1024) return bytes + " B";
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-  return (bytes / 1024 / 1024).toFixed(1) + " MB";
-}
-
-
-function toggleLimits() {
-  const enabled = $("limitsEnabled").checked;
-  $("limitsFields").classList.toggle("hidden", !enabled);
-  $("limitHint").textContent = enabled
-    ? "已开启：超过设定的预估上限，就在发送前停止。"
-    : "关闭：不设用户总预算上限；按真实几何关联持续评测，检测无进展重复调用。";
-}
-$("limitsEnabled").addEventListener("change", toggleLimits);
-
-async function loadSettings() {
-  try {
-    const response = await fetch("/api/settings");
-    const data = await response.json();
-    $("apiBaseUrl").value = data.base_url || "";
-    $("apiModel").value = data.model || "";
-    $("apiFormat").value = data.api_format || "chat";
-    $("modelProfile").value = data.model_profile || "";
-    $("modelCapacitySettings").open=!!(data.model && !data.effective_context_tokens);
-    await loadModelCatalog(false);
-    $("limitsEnabled").checked = data.limits_enabled === true;
-    $("visionMode").value = data.vision_mode || "auto";
-    $("skillOnline").checked = data.skill_online === true;
-    $("contextWindowTokens").value = data.context_window_tokens || 0;
-    $("maxOutputTokens").value = data.max_output_tokens || 0;
-    $("outputCapacityHint").textContent = data.effective_max_output_tokens ?
-      `规划容量 ${fmtNum(data.effective_context_tokens)} / 输出 ${fmtNum(data.effective_max_output_tokens)} Token；以线路实际能力为准。` :
-      "尚无容量档案；评测前将查询公开目录。未知别名请填写实际上下文和输出容量。";
-    $("maxRequests").value = data.max_requests ?? 8;
-    $("maxTurnTokens").value = data.max_turn_est_tokens ?? 90000;
-    toggleLimits();
-    $("apiKey").value = "";
-    $("apiKey").placeholder = data.api_key_configured
-      ? "密钥已保存；留空不更换" : "填写服务商 API Key";
-    $("settingsNote").textContent = data.configured
-      ? "API 已配置：" + (data.api_key_masked || "密钥已保存")
-      : "未配置 API。填写供应商信息后保存。";
-    $("apiStatus").textContent = data.configured ? "模型 API 已配置" : "尚未配置模型 API";
-  } catch (error) {
-    $("settingsNote").textContent = "读取设置失败：" + error.message;
-  }
-}
-
-async function loadModelCatalog(refresh=false) {
-  const button=$("refreshModelCatalog");
-  button.disabled=true;
-  try {
-    const q=new URLSearchParams({refresh:String(refresh),base_url:$("apiBaseUrl").value.trim(),model:$("apiModel").value.trim()});
-    const resp=await fetch("/api/model-catalog?"+q,{cache:"no-store"});
-    if(!resp.ok)throw new Error("目录读取失败");
-    const data=await resp.json();
-    const list=$("modelProfileOptions");
-    list.replaceChildren();
-    for(const p of data.profiles||[]){
-      const o=document.createElement("option");
-      o.value=p.profile;o.label=`${fmtNum(p.context)} / ${fmtNum(p.output)} Token`;list.append(o);
-    }
-    const selected=$("modelProfile").value.trim();
-    const profile=selected?(data.profiles||[]).find(p=>p.profile===selected):data.matched;
-    $("modelProfileHint").textContent=data.warning||(profile?
-      `档案：${profile.profile} · 上下文 ${fmtNum(profile.context)}，最大输出 ${fmtNum(profile.output)}；实际线路以服务商为准。`:
-      "未匹配档案时，选择实际模型档案，或手动填写下方两项。");
-  } catch(e){$("modelProfileHint").textContent="目录暂不可用，请手动填写容量。";}
-  finally{button.disabled=false;}
-}
-$("refreshModelCatalog").addEventListener("click",()=>loadModelCatalog(true));
-$("modelProfile").addEventListener("change",()=>loadModelCatalog(false));
-for(const id of ["apiBaseUrl","apiModel"]){
-  $(id).addEventListener("change",()=>{
-    // Do not silently inherit one model's capacity when switching model or provider.
-    $("modelProfile").value="";
-    $("contextWindowTokens").value=0;$("maxOutputTokens").value=0;
-    $("outputCapacityHint").textContent="已切换模型或线路，请核对档案或手动填写实际容量。";
-    $("modelCapacitySettings").open=true;
-    loadModelCatalog(false);
-  });
-}
-
-function openSettings() {
-  $("settingsModal").classList.remove("hidden");
-  loadSettings();
-}
-function closeSettings() {
-  $("settingsModal").classList.add("hidden");
-}
-$("settingsBtn").addEventListener("click", openSettings);
-$("settingsTopBtn").addEventListener("click", openSettings);
-$("closeSettings").addEventListener("click", closeSettings);
-$("settingsModal").addEventListener("click", (event) => {
-  if (event.target === $("settingsModal")) closeSettings();
-});
-
-function settingsPayload() {
-  return {
-    base_url: $("apiBaseUrl").value.trim(),
-    api_key: $("apiKey").value.trim(),
-    model: $("apiModel").value.trim(),
-    api_format: $("apiFormat").value,
-    model_profile: $("modelProfile").value.trim(),
-    limits_enabled: $("limitsEnabled").checked,
-    vision_mode: $("visionMode").value,
-    skill_online: $("skillOnline").checked,
-    context_window_tokens: Number($("contextWindowTokens").value || 0),
-    max_output_tokens: Number($("maxOutputTokens").value || 0),
-    max_requests: Number($("maxRequests").value),
-    max_turn_est_tokens: Number($("maxTurnTokens").value)
-  };
-}
-
-$("testApiBtn").addEventListener("click", async () => {
-  if (!window.confirm("闭环测试最多发起两次付费 API 请求，不上传 CAD。继续？")) return;
-  const button=$("testApiBtn");button.disabled=true;
-  $("settingsNote").textContent="正在验证最小工具闭环……";
-  try {
-    const r=await fetch("/api/settings/test",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({...settingsPayload(),test_mode:"tools"})});
-    const data=await r.json();
-    $("settingsNote").textContent=r.ok ? data.message : (data.detail || "API 测试失败");
-    $("settingsNote").style.color=r.ok && data.ok ? "#21845b" : "#b54e45";
-  } catch(e) { $("settingsNote").textContent="API 测试失败："+e.message; }
-  finally {button.disabled=false;}
-});
-
-$("saveApiBtn").addEventListener("click", async () => {
-  const payload = settingsPayload();
-  $("settingsNote").textContent = "正在保存……";
-  $("saveApiBtn").disabled = true;
-  try {
-    const response = await fetch("/api/settings", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify(payload)
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || "保存失败");
-    $("apiKey").value = "";
-    $("settingsNote").textContent = "✓ API设置已保存在本机。可以开始上传模型并评测。";
-    $("settingsNote").style.color = "#21845b";
-    $("apiStatus").textContent = "模型API 已配置";
-    toast("API设置已保存");
-    await loadSettings();
-  } catch (error) {
-    $("settingsNote").textContent = "保存失败：" + error.message;
-    $("settingsNote").style.color = "#b54e45";
-  } finally {
-    $("saveApiBtn").disabled = false;
-  }
-});
-
-$("fileInput").addEventListener("change", async (event) => {
-  const file = event.target.files[0];
-  if (!file) return;
-  showUpload(file);
-  const form = new FormData();
-  form.append("file", file);
-  try {
-    const response = await fetch("/api/upload", { method: "POST", body: form });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || "上传失败");
-    // A newly uploaded CAD model must start a new workspace, not overwrite an older report.
-    sessionId = null;
-    reportVersions = [];
-    resumeGoal = '';
-    displayedReportId = null;
-    $("messages").replaceChildren();
-    resetSteps();
-    renderVersionButtons();
-    updateReviewButton();
-    currentFileId = data.file_id;
-    showAutoView(null, false);
-    currentFileName = data.filename;
-    $("uploadedMeta").textContent = `${data.model_type} · 已保存到本机`;
-    $("modelState").textContent = "已上传，等待评测";
-    toast("模型已上传。可以描述设计目标，也可以直接发送“请先分析模型”。");
-  } catch (error) {
-    currentFileId = null;
-    $("modelState").textContent = "上传失败";
-    toast(error.message);
-  }
-});
-
-$("removeFile").addEventListener("click", () => {
-  currentFileId = null;
-  currentFileName = null;
+function resetConversation() {
   sessionId = null;
   reportVersions = [];
-  resumeGoal = '';
+  resumeGoal = "";
   displayedReportId = null;
+  $("messageInput").value = "";
+  $("messages").replaceChildren(createWelcome());
+  setRunState("idle");
+  resetTrace();
   renderVersionButtons();
   updateReviewButton();
-  showAutoView(null, false);
-  $("uploadPreview").classList.add("hidden");
-  $("modelCard").classList.add("hidden");
-  $("geometryJsonLink")?.classList.add("hidden");
-  $("geometryJsonPreview")?.classList.add("hidden");
-  $("emptyModel").classList.remove("hidden");
-  $("fileInput").value = "";
-});
+}
 
-async function sendMessage(textOverride, mode = "review") {
-  if (busy) return;
-  // Once an actual Agent report exists, the regular Send button performs
-  // an incremental review using that report, not a fresh unrelated run.
-  if (mode === "review" && sessionId && reportVersions.length) mode = "continue";
-  const text = (textOverride || $("messageInput").value || (mode !== "intent" ? resumeGoal : "")).trim();
-  if (mode === "continue" && !text) {
-    toast("请先输入对上一轮报告的补充或修改要求；避免空白续评产生费用。");
-    return;
-  }
-  if (!text && !currentFileId) {
-    toast("请先输入消息或上传CAD模型。");
-    return;
-  }
-  const message = text || "[未提供设计要求] 请自主判断最可能的用途，评测模型的几何、结构和功能，明确已发现的问题、依据、改进方案及未验证范围。";
-  addMessage("user", (mode === "intent" ? "【识别模型用途】" : mode === "continue" ? "【继续评测】" : "【开始工程评测】") + message);
-  $("messageInput").value = "";
-  setBusy(true);
-  const traceId = newTraceId();
-  const tracePanel = createTracePanel(mode,traceId);
-  let polling=false,closed=false,outcome="unknown";
-  let resolveTerminal;
-  const terminal=new Promise(resolve=>{resolveTerminal=resolve;});
-  const postController=new AbortController();
-  async function readProgress() {
-    if(polling||closed)return;
-    polling=true;
-    try {
-      const snapshot=await localRead("/api/runs/"+traceId+"/events");
-      if(closed||!snapshot)return;
-      tracePanel.render(snapshot);
-      if(snapshot.done){
-        const data=await localRead("/api/runs/"+traceId+"/result");
-        if(!closed&&data)resolveTerminal({ok:true,data});
-      }
-    } catch (_) {} finally {polling=false;}
-  }
-  const traceTimer=setInterval(readProgress,900);
-  // A continuation must keep the previous report visible even if the new API
-  // run fails. The old version is immutable and available in the version list.
-  if (mode !== "continue") resetSteps();
-  setStep(0, "done");
-  setStep(1, mode === "continue" ? "done" : "active");
-
+$("fileInput").addEventListener("change",async event => {
+  const file = event.target.files[0];
+  if (!file || busy || uploading) return;
+  const priorStatus = $("modelState").textContent;
+  uploading = true;
+  setBusy(false);
+  $("modelState").textContent = "正在上传 " + file.name;
+  const form = new FormData();
+  form.append("file",file);
   try {
-    const post=fetch("/api/chat",{
-      method:"POST",headers:{"Content-Type":"application/json"},
-      signal:postController.signal,
-      body:JSON.stringify({session_id:sessionId,message,file_id:currentFileId,mode,trace_id: traceId})
-    }).then(async response=>({ok:response.ok,data:await response.json()}));
-    const received=await Promise.race([post,terminal]);
-    const data=received.data;
-    if(!received.ok)throw new Error(data.detail||"请求失败");
-    outcome=data.usage?.status||"completed";
-    sessionId = data.session_id;
-    if (mode !== "intent") resumeGoal = data.resume_goal || "";
-    if (data.task_state) tracePanel.renderTasks(data.task_state);
-    reportVersions = Array.isArray(data.report_versions) ? data.report_versions : reportVersions;
-    renderVersionButtons();
-    updateReviewButton();
-    setStep(0, "done");
-    const geometryOk = data.inspection?.status === "ok" && data.inspection?.geometry?.status === "ok";
-    if (geometryOk) setStep(1, "done");
-    else setStep(1, "");
-    const calledSkill = (data.tool_trace || []).some(item => item.tool === "load_skill" && item.ok);
-    const lookedAtFacts = (data.tool_trace || []).some(item =>
-      ["read_geometry","read_global_geometry","read_entity","search_geometry","measure_box_occupancy","classify_model_point","measure_cylinder_occupancy"].includes(item.tool) && item.ok);
-    if (calledSkill) setStep(2, "done");
-    if (data.task_state ? data.task_state.audit?.complete : (calledSkill && lookedAtFacts)) setStep(3, "done");
-    if (data.report_id) setStep(4, "done");
-    if(["cavai-harness-work-1","cavai-harness-work-2"].includes(data.review_result?.schema))
-      addReviewResult(data.review_result,data.reply,data.report_id);
-    else addMessage("assistant",data.reply);
-    if (data.loaded_skills && data.loaded_skills.length) {
-      toast("已从本地加载评测 Skill：" + data.loaded_skills.join("、"));
-    }
-    // Tools and geometry evidence are shown in the expandable live execution trace.
-    // Do not repeat a long sequence of tool names as a chat bubble.
-    if (data.inspection) {
-      const geometry = data.inspection.geometry;
-      if (data.inspection.status !== "ok") {
-        showAutoView(null, false);
-        $("modelState").textContent = "CATIA读取失败：" + (data.inspection.error || "请查看检查详情");
-        $("geometryJsonLink")?.classList.add("hidden");
-  $("geometryJsonPreview")?.classList.add("hidden");
-      } else if (geometry && geometry.status === "ok") {
-        $("modelState").textContent =
-          "B-Rep解析成功 · Body " + (geometry.catia_body_count ?? (data.inspection.document_type === "CATPRODUCT" ? "装配" : "?")) +
-          " · Solid " + geometry.solid_count +
-          " · Face " + geometry.face_count +
-          " · Edge " + geometry.edge_count +
-          " · 孔候选 " + geometry.hole_candidate_count +
-          " · 结构区域 " + (geometry.structure_feature_count ?? "?") +
-          " · 结构关系 " + (geometry.structure_relation_count ?? "?");
-        showAutoView(currentFileId, geometry.auto_view_available);
-        if ($("geometryJsonLink") && currentFileId) {
-          $("geometryJsonLink").href = "/api/models/" + encodeURIComponent(currentFileId) + "/geometry";
-          $("geometryJsonLink").classList.remove("hidden");
-          showGeometryJson(currentFileId);
-        }
-      } else if (geometry) {
-        showAutoView(null, false);
-        $("modelState").textContent = "CATIA已读取，但B-Rep解析失败：" + (geometry.error || "未知错误");
-        $("geometryJsonLink")?.classList.add("hidden");
-  $("geometryJsonPreview")?.classList.add("hidden");
-      } else {
-        $("modelState").textContent = "CATIA读取成功（基础信息）";
-      }
-    }
-    if (data.report) {
-      displayedReportId = data.report.report_id;
-      renderReport(data.report);
-      renderVersionButtons();
-      toast("已保存 Agent 报告 V" + (data.report_version || reportVersions.length));
-    }
-    if (data.usage) {
-      tracePanel.renderUsage(data.usage);
-      refreshUsageMini();
-    }
-    if (data.provider === "local_geometry_block") toast("CAD 解析未完成，未调用付费 API。");
-    if (data.history_save_error) addMessage("assistant", "注意：本次Agent报告已返回，但本地历史保存不完整：" + data.history_save_error + "。请及时下载报告。");
-    if (data.evidence_save_error) addMessage("assistant", "注意：本地几何证据保存失败：" + data.evidence_save_error);
-    if (data.provider === "api_error") toast("模型API调用失败，已记录账本；请核对服务商账单。");
+    const response = await fetch("/api/upload",{method:"POST",body:form});
+    const data = await response.json();
+    if (!response.ok) throw Error(data.detail || "上传失败");
+    currentFileId = data.file_id;
+    showModel(data.filename,(data.model_type || "CAD") + " · 已上传");
+    resetConversation();
+    loadPreview(currentFileId);
+    $("messageInput").focus();
   } catch (error) {
-    addMessage("assistant", "本次请求未完成：" + error.message);
+    $("modelState").textContent = priorStatus;
     toast(error.message);
   } finally {
-    closed=true;
-    clearInterval(traceTimer);
-    postController.abort();
-    tracePanel.finish(outcome);
+    uploading = false;
+    $("fileInput").value = "";
     setBusy(false);
+  }
+});
+
+$("removeFile").addEventListener("click",() => {
+  currentFileId = null;
+  showModel();
+  resetPreview();
+  resetConversation();
+});
+$("newChatBtn").addEventListener("click",() => {
+  resetConversation();
+  $("messageInput").focus();
+});
+
+async function sendMessage() {
+  if (busy || uploading) return;
+  if (!currentFileId) return toast("请先上传要评测的 CAD 模型。");
+  const input = $("messageInput");
+  const draft = input.value.trim();
+  const message = draft || resumeGoal;
+  if (!message) return;
+  const mode = sessionId && reportVersions.length && !resumeGoal ? "continue" : "review";
+  addMessage("user",message);
+  input.value = "";
+  setBusy(true);
+  setRunState("running");
+
+  const traceId = newTraceId();
+  const trace = showTrace(traceId,"running");
+  if (previewPending) {
+    $("traceSummary").textContent = "正在等待本地几何预览完成";
+    $("traceSummary").hidden = false;
+    await previewPending;
+  }
+  runningTrace = traceId;
+  let polling = false;
+  let closed = false;
+  let outcome = "unknown";
+  let resolveTerminal;
+  const terminal = new Promise(resolve => {resolveTerminal = resolve;});
+  const controller = new AbortController();
+  async function readProgress() {
+    if (polling || closed) return;
+    polling = true;
+    try {
+      const snapshot = await localRead("/api/runs/" + traceId + "/events");
+      if (closed || !snapshot) return;
+      renderProgress(snapshot,trace);
+      if (snapshot.done) {
+        const data = await localRead("/api/runs/" + traceId + "/result");
+        if (!closed && data) resolveTerminal({ok:true,data});
+      }
+    } catch (_) {} finally { polling = false; }
+  }
+  const timer = setInterval(readProgress,650);
+  try {
+    const post = fetch("/api/chat",{
+      method:"POST",headers:{"Content-Type":"application/json"},signal:controller.signal,
+      body:JSON.stringify({session_id:sessionId,file_id:currentFileId,mode,message,trace_id:traceId})
+    }).then(async response => ({ok:response.ok,data:await response.json()}));
+    const {ok,data} = await Promise.race([post,terminal]);
+    if (!ok) throw Error(data.detail || "请求失败");
+    outcome = data.usage?.status || "completed";
+    sessionId = data.session_id;
+    resumeGoal = data.resume_goal || "";
+    if (Array.isArray(data.report_versions)) reportVersions = data.report_versions;
+    if (data.report_id) displayedReportId = data.report_id;
+    renderVersionButtons();
+    if (["cavai-harness-work-1","cavai-harness-work-2"].includes(data.review_result?.schema))
+      addReviewResult(data.review_result,data.reply,data.report_id);
+    else addMessage("assistant",data.reply);
+    if (data.inspection && data.inspection.status !== "ok")
+      $("modelState").textContent = data.inspection.error || "模型解析失败";
+    renderTraceUsage(data.usage);
+    if (data.history_save_error) toast(data.history_save_error);
+  } catch (error) {
+    addMessage("assistant","本次请求未完成。"+error.message);
+    if (draft) input.value = draft;
+  } finally {
+    closed = true;
+    clearInterval(timer);
+    controller.abort();
+    runningTrace = null;
+    $("traceSummary").hidden = true;
+    setRunState(outcome);
+    await refreshTrace(trace,true);
+    setBusy(false);
+    input.focus();
   }
 }
 
-$("localPreviewBtn").addEventListener("click", async () => {
-  if (busy) return;
-  if (!currentFileId) { toast("请先上传CATPart、CATProduct或STEP模型"); return; }
-  setBusy(true);
-  try {
-    const response = await fetch("/api/models/" + encodeURIComponent(currentFileId) + "/summary", {cache:"no-store"});
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail || "本地解析失败");
-    const g = data.inspection?.geometry;
-    if (g?.status === "ok") {
-      $("modelState").textContent = `本地解析完成 · Solid ${g.solid_count} · Face ${g.face_count} · 圆柱/平面等结构区域 ${g.structure_feature_count} · 关系 ${g.structure_relation_count}`;
-      showAutoView(currentFileId, g.auto_view_available);
-      if ($("geometryJsonLink")) {
-        $("geometryJsonLink").href = "/api/models/" + encodeURIComponent(currentFileId) + "/geometry";
-        $("geometryJsonLink").classList.remove("hidden");
-          showGeometryJson(currentFileId);
-      }
-      addMessage("assistant", `本地几何解析成功：${g.structure_feature_count} 个几何结构区域、${g.structure_relation_count} 条邻接/同轴关系。${g.auto_view_available ? "右侧已显示自动生成的四视图。" : "自动四视图不可用，仍可以查看几何JSON。"}本次没有调用模型API，也没有消耗Token。`);
-      setStep(0,"done");setStep(1,"done");
-    } else {
-      $("modelState").textContent = "本地解析未完成：" + (g?.error || data.inspection?.error || "未知原因");
-      toast("本地模型解析失败，未调用收费API");
-    }
-  } catch (error) { toast(error.message); }
-  finally { setBusy(false); }
-});
-
-$("recognizeBtn").addEventListener("click", () => sendMessage(undefined, "intent"));
-$("viewInput").addEventListener("change", async event => {
+$("viewInput").addEventListener("change",async event => {
+  $("moreMenu").open = false;
   const file = event.target.files[0];
   if (!file) return;
-  if (!currentFileId) { toast("请先上传CAD模型，再上传可选视图"); return; }
-  const form = new FormData(); form.append("file", file);
+  event.target.value = "";
+  if (!currentFileId) return toast("请先上传 CAD 模型，再补充视图。");
+  const form = new FormData();
+  form.append("file",file);
   try {
-    const response = await fetch("/api/models/" + encodeURIComponent(currentFileId) + "/view", {method: "POST", body: form});
+    const response = await fetch("/api/models/" + encodeURIComponent(currentFileId) + "/view",{method:"POST",body:form});
     const info = await response.json();
-    if (!response.ok) throw new Error(info.detail || "视图上传失败");
-    toast(info.vision_usable ? "视图已存本机；评测时与JSON一起发送" : "视图已存本机；当前API视觉能力未知，将仅发送文本证据");
+    if (!response.ok) throw Error(info.detail || "视图上传失败");
+    toast(info.vision_usable ? "视图已保存，将用于本次模型的视觉评测。" : "视图已保存，当前 API 使用文本几何证据。");
   } catch (error) { toast(error.message); }
 });
 
-$("sendBtn").addEventListener("click", () => sendMessage());
-$("messageInput").addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey) {
+$("composer").addEventListener("submit",event => {
+  event.preventDefault();
+  sendMessage();
+});
+$("messageInput").addEventListener("keydown",event => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
     event.preventDefault();
     sendMessage();
   }
 });
-$("messageInput").addEventListener("input", function () {
-  this.style.height = "auto";
-  this.style.height = Math.min(this.scrollHeight, 120) + "px";
-});
-document.querySelectorAll(".suggestion").forEach((button) => {
-  button.addEventListener("click", () => sendMessage(button.dataset.prompt));
-});
+$("messageInput").addEventListener("input",updateReviewButton);
 
-function renderReport(report) {
-  if (!report) return;
-  displayedReportId = report.report_id || null;
-  $("reportPreview").classList.remove("hidden");
-  const labels = {fail:"评测不通过",conditional_conflict:"按识别用途评测不通过",inconclusive:"整体功能尚未证实",pass:"评测通过",partial:"部分完成"};
-  $("verdictText").textContent = labels[report.overall_status] || "已生成评测报告";
-  $("verdictNote").textContent = report.report_status === "partial" ? "取证过程未全部完成" : "报告已保存，流程完成不代表整体合格";
-  const list = $("findingList");
-  list.replaceChildren();
-  const doc=report.report_document;
-  if(doc){
-    const counts=doc.counts||{};
-    list.append(element("p","report-meta",`${counts.contradicted||0} 项不满足条件 · ${counts.insufficient||0} 项待验证 · ${counts.supported||0} 项有证据支持`));
-    const adv=doc.advisory_counts||{};
-    if(adv.risk||adv.optimization)list.append(element("p","report-meta",`${adv.risk||0} 项风险 · ${adv.optimization||0} 项优化建议`));
-    for(const f of (doc.issues||[]).filter(x=>x.status==="contradicted").slice(0,3)){
-      const row=element("div","finding");
-      row.append(element("b","",f.title),element("small","",f.location||"位置未登记"));list.append(row);
-    }
-  }else list.append(element("p","report-meta",report.summary||"报告已保存"));
-  const open=element("button","secondary-btn","阅读完整评测报告");
-  open.type="button";open.addEventListener("click",()=>openReportReader(report));list.append(open);
-}
-async function showGeometryJson(fileId) {
-  const panel = $("geometryJsonPreview");
-  if (!panel) return;
-  panel.textContent = "";
-  panel.classList.add("hidden");
-  if (!fileId) return;
-  try {
-    const response = await fetch("/api/models/"+encodeURIComponent(fileId)+"/geometry?summary=true", {cache:"no-store"});
-    if (!response.ok) return;
-    const geo = await response.json();
-    if (currentFileId !== fileId) return;
-    const {solid_count,face_count,edge_count,hole_candidate_count,bounding_box_mm,face_type_counts} = geo;
-    const graph = geo.feature_graph || {};
-    const extraction = geo.extraction || {status:"base_fields_only"};
-    const link = $("geometryJsonLink");
-    if (link) {
-      link.href = "/api/models/" + encodeURIComponent(fileId) + "/geometry/download";
-      link.textContent = "下载本地完整结构化 JSON";
-    }
-    panel.textContent = JSON.stringify({solid_count,face_count,edge_count,hole_candidate_count,bounding_box_mm,
-      face_type_counts,structure_feature_count:graph.feature_count,structure_relation_count:graph.relation_count,
-      extraction,local_rules:geo.local_rules || []},null,2);
-    panel.classList.remove("hidden");
-  } catch (error) { /* The existing full-JSON link remains available. */ }
-}
 function appendReportField(parent,label,value){
   if(!value)return;
   const row=element("div","report-field");
   row.append(element("strong","",label),element("p","",value));
   parent.append(row);
 }
-function renderReadableDocument(host,doc){
+function renderReadableDocument(host,doc,report){
   host.replaceChildren();
   const head=element("section","report-hero");
   head.append(element("p","report-eyebrow","CAVAI / 工程评测"));
@@ -860,7 +638,7 @@ function renderReadableDocument(host,doc){
   const evidence=new Map((doc.evidence||[]).map(e=>[e.id,e]));
   const dimensions=doc.dimension_counts||[];
   if(dimensions.length)host.append(element("p","report-meta","已登记判断涉及："+dimensions.map(d=>`${d.label} ${d.registered} 项`).join("；")+"。未列维度不表示已通过。"));
-  const groups=[["contradicted","已判定不满足的必要条件"],["risk","工程风险"],["insufficient","待验证条件"],["supported","已有证据支持的条件"],["optimization","优化建议"],["not_applicable","不适用条件"]];
+  const groups=[["contradicted","已判定不满足的必要条件"],["risk","工程风险"],["insufficient","待验证条件"],["supported","已有证据支持的条件"],["optimization","优化建议"],["not_applicable","不适用条件"],["observation","测量结论"]];
   for(const [status,title] of groups){
     const rows=(doc.issues||[]).filter(f=>(f.group_key||f.status)===status);
     if(!rows.length)continue;
@@ -889,13 +667,25 @@ function renderReadableDocument(host,doc){
         }
       }
       if(summaries.childElementCount)c.append(summaries);
+      const locations = (f.evidence_ids || []).flatMap(id => {
+        const fact = report.report_evidence?.[id];
+        if (fact?.source !== "local_geometry") return [];
+        return faceIds([fact.arguments,fact.data]);
+      });
+      if (locations.length && report.requirement_ledger?.source_sha256 && report.model_file_id) {
+        const locate = element("button", "secondary-btn", "定位证据面");
+        locate.type = "button";
+        locate.addEventListener("click", () => locateFaces(report.model_file_id, locations,
+          report.requirement_ledger.source_sha256));
+        c.append(locate);
+      }
       c.append(details);host.append(c);
     }
   }
   const end=element("section","report-section");
   end.append(element("h3","","验证范围"),element("p","",doc.notice||""));
   const coverage=doc.coverage||{};
-  end.append(element("p","report-meta",`窗口有响应 ${coverage.received||0}/${coverage.total||0}；自然完成 ${coverage.read||0}/${coverage.total||0}。`));
+  end.append(element("p","report-meta",coverage.mode==="on_demand" ? "实际核查范围见各项测量与证据。" : `窗口有响应 ${coverage.received||0}/${coverage.total||0}；自然完成 ${coverage.read||0}/${coverage.total||0}。`));
   const appendix=element("details","review-evidence");
   appendix.append(element("summary","","附录：模型来源与专业方法"));
   appendix.append(element("p","report-meta","阶段成果来源："+(doc.contributing_models||[doc.model_id||"未记录"]).join("、")+"；不代表独立交叉验证。"));
@@ -914,7 +704,7 @@ function openReportReader(report) {
   $("reportReaderTitle").textContent = item ? "评测报告 V"+item.version : "评测报告";
   const host=$("reportReaderBody");
   if(report.report_document){
-    renderReadableDocument(host,report.report_document);
+    renderReadableDocument(host,report.report_document,report);
     if(report.model_file_id){
       const figure=element("figure","report-cad-preview");
       const img=element("img","");
@@ -932,6 +722,7 @@ function openReportReader(report) {
   $("reportReaderMarkdown").href=base+"/markdown";
   $("reportReaderJson").href=base;
   $("reportReaderOriginal").href=base+"/original";
+  $("reportReaderOriginal").classList.toggle("hidden",!report.model_markdown_original);
   modal.classList.remove("hidden");
   $("closeReportReader").focus();
 }
@@ -945,95 +736,76 @@ document.addEventListener("keydown",e=> {
 
 // Historical reports never trigger API requests. Switching reports is a local GET.
 function renderVersionButtons() {
-  const box = $("reportVersions");
   const list = $("reportVersionButtons");
-  if (!box || !list) return;
   list.replaceChildren();
-  box.classList.toggle("hidden", reportVersions.length === 0);
-  reportVersions.forEach(item => {
-    const button = document.createElement("button");
+  $("reportVersions").classList.toggle("hidden",!reportVersions.length);
+  for (const item of reportVersions) {
+    const button = element("button","version-pill","V"+item.version);
     button.type = "button";
-    button.className = "version-pill" + (displayedReportId === item.report_id ? " selected" : "");
-    button.textContent = "V" + item.version;
-    button.title = "查看第 " + item.version + " 版 Agent 评测报告";
-    button.addEventListener("click", () => viewReportVersion(item.report_id));
-    list.appendChild(button);
-  });
-  $("reportVersionHint").textContent = reportVersions.length
-    ? "已保存 " + reportVersions.length + " 个版本；继续评测基于最新的 V" + reportVersions.length + "，旧报告不会覆盖。"
-    : "";
+    button.classList.toggle("selected",displayedReportId === item.report_id);
+    button.title = "查看第 "+item.version+"版评测报告";
+    button.addEventListener("click",() => viewReportVersion(item.report_id));
+    list.append(button);
+  }
 }
 
-async function viewReportVersion(reportId, openReader = true) {
+async function viewReportVersion(reportId) {
   if (!reportId) return;
   try {
-    const resp = await fetch("/api/reports/" + encodeURIComponent(reportId), {cache: "no-store"});
-    const report = await resp.json();
-    if (!resp.ok) throw new Error(report.detail || "报告不存在");
-    renderReport(report);
+    const response = await fetch("/api/reports/"+encodeURIComponent(reportId),{cache:"no-store"});
+    const report = await response.json();
+    if (!response.ok) throw Error(report.detail || "报告不存在");
+    displayedReportId = reportId;
     renderVersionButtons();
-    if (openReader) openReportReader(report);
-  } catch (error) { toast("打开报告失败：" + error.message); }
-}
-
-function restoreWorkspaceMessages(messages) {
-  $("messages").replaceChildren();
-  (messages || []).forEach(item => {
-    if (item.role === "user" || item.role === "assistant")
-      if(item.role==="assistant"&&["cavai-harness-work-1","cavai-harness-work-2"].includes(item.review_result?.schema))
-        addReviewResult(item.review_result,item.content,item.report_id);
-      else addMessage(item.role, String(item.content || ""));
-  });
-  if (!messages?.length) $("messages").appendChild(createWelcome());
+    openReportReader(report);
+  } catch (error) { toast(error.message); }
 }
 
 async function restoreWorkspace(id) {
-  if (busy) { toast("请先完成当前评测"); return; }
+  if (busy || uploading) return;
   try {
-    const response = await fetch("/api/history/" + encodeURIComponent(id), {cache: "no-store"});
+    const response = await fetch("/api/history/"+encodeURIComponent(id),{cache:"no-store"});
     const state = await response.json();
-    if (!response.ok) throw new Error(state.detail || "历史记录不存在");
+    if (!response.ok) throw Error(state.detail || "历史记录不存在");
+    resetConversation();
     sessionId = state.session_id;
     currentFileId = state.model_available ? state.file_id : null;
-    currentFileName = state.filename;
-    reportVersions = Array.isArray(state.reports) ? state.reports : [];
-    resumeGoal = state.engineering_state?.stop_reason ? (state.engineering_state?.review_goal || "") : "";
-    displayedReportId = state.current_report_id || null;
-    restoreWorkspaceMessages(state.messages);
-    if (state.engineering_state?.task_state) {
-      const checklist = document.createElement("div");
-      checklist.className = "task-checklist archived-tasks";
-      renderTaskChecklist(checklist, state.engineering_state.task_state, true);
-      $("messages").appendChild(checklist);
-    }
-    resetSteps();
-    if (state.model_available) {
-      showUpload({name: state.filename, size: state.model_size || 0});
-      $("uploadedMeta").textContent = "已从本地评测历史恢复 · 免重复上传";
-      $("modelState").textContent = "使用已有几何证据 · 不重复解析";
-      showAutoView(currentFileId, !!state.preview_url);
-      if ($("geometryJsonLink")) {
-        $("geometryJsonLink").href = "/api/models/" + encodeURIComponent(currentFileId) + "/geometry";
-        $("geometryJsonLink").classList.remove("hidden");
-          showGeometryJson(currentFileId);
-      }
-      setStep(0, "done"); setStep(1, "done");
+    if (currentFileId) {
+      showModel(state.filename,"已从本地历史恢复");
+      loadPreview(currentFileId);
     } else {
-      $("uploadPreview").classList.add("hidden");
-      $("modelCard").classList.add("hidden");
-      $("emptyModel").classList.remove("hidden");
-      showAutoView(null, false);
-      toast("原模型文件不在当前 data/ 目录；历史报告仍可查看，但暂不能续评。");
+      showModel(state.filename,"原模型文件缺失");
+      resetPreview("原模型文件缺失，可继续查看已保存的报告。");
     }
-    if (reportVersions.length) {
-      setStep(2, "done"); if (state.engineering_state?.task_state?.audit?.complete) setStep(3, "done"); setStep(4, "done");
-      await viewReportVersion(state.current_report_id, false);
+    reportVersions = Array.isArray(state.reports) ? state.reports : [];
+    resumeGoal = state.engineering_state?.stop_reason ? (state.engineering_state.review_goal || "") : "";
+    displayedReportId = state.current_report_id || null;
+    let latest = null;
+    for (const item of state.messages || []) {
+      if (item.role === "user") addMessage("user",item.content);
+      if (item.role !== "assistant") continue;
+      if (item.review_result) addReviewResult(item.review_result,item.content,item.report_id);
+      else addMessage("assistant",item.content);
+      if (item.trace_id) {
+        latest = item;
+        const traceButton = element("button","plain history-trace","查看这轮调用");
+        traceButton.type = "button";
+        traceButton.addEventListener("click",() => {
+          showTrace(item.trace_id,item.status,item.usage);
+          $("traceTabs").scrollIntoView({block:"nearest"});
+        });
+        $("messages").append(traceButton);
+      }
+    }
+    if (latest) {
+      showTrace(latest.trace_id,latest.status,latest.usage);
+      setRunState(latest.status);
     }
     renderVersionButtons();
     updateReviewButton();
     $("historyModal").classList.add("hidden");
-    toast("已恢复本地评测历史。可继续补充信息并生成新版报告。");
-  } catch (error) { toast("恢复历史失败：" + error.message); }
+    $("messages").scrollTop = $("messages").scrollHeight;
+  } catch (error) { toast("恢复历史失败。"+error.message); }
 }
 
 async function openHistoryModal() {
@@ -1073,50 +845,16 @@ $("historyModal").addEventListener("click", event => {
   if (event.target === $("historyModal")) $("historyModal").classList.add("hidden");
 });
 
-$("newChatBtn").addEventListener("click", () => {
-  if (busy) { toast("请先完成当前评测"); return; }
-  sessionId = null;
-  currentFileId = null;
-  currentFileName = null;
-  reportVersions = [];
-  resumeGoal = '';
-  displayedReportId = null;
-  renderVersionButtons();
-  updateReviewButton();
-  $("messages").innerHTML = "";
-  $("messages").appendChild(createWelcome());
-  $("uploadPreview").classList.add("hidden");
-  $("modelCard").classList.add("hidden");
-  $("geometryJsonLink")?.classList.add("hidden");
-  $("geometryJsonPreview")?.classList.add("hidden");
-  $("emptyModel").classList.remove("hidden");
-  $("fileInput").value = "";
-  resetSteps();
-  toast("已创建新会话");
-});
-
 function createWelcome() {
-  const wrap = document.createElement("div");
-  wrap.className = "welcome-block";
-  wrap.innerHTML = `<div class="welcome-mark"><img src="/static/brand_logo.png" alt=""></div>
-  <div class="welcome-kicker">WELCOME TO CAVAI</div><h2>你的设计意图，由你定义。</h2>
-  <p>上传 CATIA 模型并描述设计要求；也可以不输入要求，让 CAVAI 先分析模型并提出功能假设。</p>
-  <div class="welcome-note">
-    <span>01</span><div><b>你定义目标</b><small>不预设固定产品类型</small></div>
-    <span>02</span><div><b>AI读取模型</b><small>依据实际可获取的CATIA数据</small></div>
-    <span>03</span><div><b>证据驱动评测</b><small>区分已验证、未验证和不符合项</small></div>
-  </div>`;
-  return wrap;
+  const box = element("div","welcome-block");
+  box.id = "welcomeBlock";
+  box.append(element("h3","",currentFileId ? "想核查什么？" : "上传模型后直接提问"),
+    element("p","",currentFileId ? "例如：这个零件的两处孔能否装入外径 22 mm 的轴承？" :
+      "可以问模型的用途、孔径、配合间距，或指定装配条件。"));
+  return box;
 }
 
-$("apiStatus").textContent = "本地服务在线";
-fetch("/api/health").then(r => r.json()).then(data => {
-  $("apiStatus").textContent = data.llm_configured ? "模型API 已配置" : "尚未配置模型API";
-}).catch(() => $("apiStatus").textContent = "服务连接异常");
-loadSettings();
-
-
-
+resetConversation();
 function fmtBeijing(value) {
   if (!value) return "-";
   const date = new Date(value);
@@ -1127,14 +865,6 @@ function fmtBeijing(value) {
 }
 function fmtNum(value) { return typeof value === "number" ? value.toLocaleString("zh-CN") : "未知"; }
 function fmtCost(value) { return typeof value === "number" ? "￥" + value.toFixed(5) : "未知"; }
-async function refreshUsageMini() {
-  try {
-    const response = await fetch("/api/usage/summary?limit=100");
-    const data = await response.json();
-    const s = data.all_time;
-    $("usageMini").textContent = `成功 ${s.completed_requests} 次 · 失败 ${s.failed_requests} 次 · 发送前拦截 ${s.blocked_before_send} 次 · 输入 ${fmtNum(s.prompt_tokens_reported)} / 输出 ${fmtNum(s.completion_tokens_reported)} Token · 缓存命中 ${fmtNum(s.cached_input_tokens_reported || 0)} · 未命中 ${fmtNum(s.uncached_input_tokens_reported || 0)} · 实际扣费请核对 API 服务商账单`;
-  } catch (e) { $("usageMini").textContent = "账本读取异常：" + e.message; }
-}
 async function showUsageModal() {
   $("usageModal").classList.remove("hidden");
   const overview = $("usageOverview");
@@ -1171,12 +901,11 @@ async function showUsageModal() {
     listing.appendChild(table);
   } catch (error) { overview.textContent = "读取失败：" + error.message; }
 }
-$("usageBtn").addEventListener("click", showUsageModal);
-$("usageSideBtn").addEventListener("click", showUsageModal);
+$("usageBtn").addEventListener("click", () => {$("moreMenu").open=false; showUsageModal();});
 $("closeUsage").addEventListener("click", () => $("usageModal").classList.add("hidden"));
 $("refreshUsage").addEventListener("click", showUsageModal);
 $("usageModal").addEventListener("click", event => { if (event.target === $("usageModal")) $("usageModal").classList.add("hidden"); });
-refreshUsageMini();
+
 
 async function changeCapability(kind,payload){
   const r=await fetch("/api/capabilities/"+kind,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
@@ -1248,7 +977,7 @@ async function loadCapabilities(){
     }
   }catch(err){list.replaceChildren(element("p","report-warning","读取失败："+err.message))}
 }
-$("capabilityBtn").addEventListener("click",()=>{$("capabilityModal").classList.remove("hidden");loadCapabilities()});
+$("capabilityBtn").addEventListener("click",()=>{$("moreMenu").open=false;$("capabilityModal").classList.remove("hidden");loadCapabilities()});
 $("refreshCapability").addEventListener("click",loadCapabilities);
 $("closeCapability").addEventListener("click",()=>$("capabilityModal").classList.add("hidden"));
 $("capabilityModal").addEventListener("click",e=>{if(e.target===$("capabilityModal"))$("capabilityModal").classList.add("hidden")});

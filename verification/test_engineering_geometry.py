@@ -131,7 +131,8 @@ class IntegrationTests(unittest.TestCase):
         return r
 
     def test_live_identity_pair_cache_and_batch(self):
-        self.assertEqual(len(self.tools),28)
+        self.assertEqual(len(self.tools),31)
+        self.assertTrue({"read_requirement_ledger","measure_topological_tunnels","measure_section_openings"}<=set(self.tools))
         for ident in self.doc.by_id:self.geo.entity(ident)
         s1,s2,s3=self.geo.solid_ids
         r=self.call("measure_entity_pair",s1,s2)

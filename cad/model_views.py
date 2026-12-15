@@ -1,5 +1,5 @@
 # 基于 OCCT 三角化与 Pillow 本地绘制实际 STEP 形状的四视角预览。
-"""Offline orthographic + isometric views of the actual OCP STEP shape.
+"""Offline orthographic + isometric views of the actual OCCT shape.
 
 Uses Open CASCADE BRepMesh tessellation and Pillow's software rasterization;
 no cloud viewer, no WebGL, no network, no visual hallucination. Views are
@@ -27,8 +27,7 @@ def _cross(a, b):
 
 
 def _extract_triangles(step_path: str, max_triangles: int = 100000):
-    from OCP.STEPControl import STEPControl_Reader
-    from OCP.IFSelect import IFSelect_RetDone
+    from cad.spatial_evidence import read_shape
     from OCP.BRepMesh import BRepMesh_IncrementalMesh
     from OCP.BRep import BRep_Tool
     from OCP.TopAbs import TopAbs_FACE
@@ -36,12 +35,7 @@ def _extract_triangles(step_path: str, max_triangles: int = 100000):
     from OCP.TopoDS import TopoDS
     from OCP.TopLoc import TopLoc_Location
 
-    reader = STEPControl_Reader()
-    if reader.ReadFile(str(step_path)) != IFSelect_RetDone or not reader.TransferRoots():
-        raise ValueError('STEP geometry unavailable for preview')
-    shape = reader.OneShape()
-    if shape.IsNull():
-        raise ValueError('STEP shape is empty')
+    shape=read_shape(step_path)
     bbox = _bbox_shape(shape)
     span = max(bbox['size']) or 1.0
     linear_deflection = max(0.05, min(1.2, span * 0.004))
@@ -144,3 +138,46 @@ def render_four_views(step_path: str, output_path: str, width: int = 1040,
             'triangles_rendered': len(tris),
             'projection': ['isometric', 'front', 'top', 'right'],
             'note': '本地B-Rep三角网格预览，仅辅助视觉理解；尺寸必须以OCP数据为准。'}
+
+
+def face_mesh(path):
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.TopAbs import TopAbs_FACE
+    from OCP.TopLoc import TopLoc_Location
+    from OCP.TopoDS import TopoDS
+    from OCP.BRep import BRep_Tool
+    from OCP.TopTools import TopTools_IndexedMapOfShape
+    from OCP.TopExp import TopExp
+    from cad.spatial_evidence import read_shape
+
+    shape = read_shape(path)
+    span = max(_bbox_shape(shape)["size"])
+    BRepMesh_IncrementalMesh(shape, max(0.002, span * 0.001), False, 0.26, False)
+    faces=TopTools_IndexedMapOfShape()
+    TopExp.MapShapes_s(shape,TopAbs_FACE,faces)
+    out = []
+    total = 0
+    for i in range(1, faces.Extent() + 1):
+        face = TopoDS.Face_s(faces.FindKey(i))
+        location = TopLoc_Location()
+        tri = BRep_Tool.Triangulation_s(face, location)
+        if tri is None:
+            raise ValueError("部分曲面没有可用的显示网格")
+        total += tri.NbTriangles()
+        if total > 75000:
+            raise ValueError("超过 75000 个三角面，暂停交互显示。本地取证仍可使用")
+        tr = location.Transformation()
+        xyz = []
+        for j in range(1, tri.NbNodes() + 1):
+            p = tri.Node(j).Transformed(tr)
+            xyz.append([round(v, 7) for v in (p.X(), p.Y(), p.Z())])
+        out.append(
+            dict(
+                id="F%06d" % i,
+                points=xyz,
+                triangles=[
+                    [v - 1 for v in tri.Triangle(j).Get()] for j in range(1, tri.NbTriangles() + 1)
+                ],
+            )
+        )
+    return {"faces":out,"triangles":total}

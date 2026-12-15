@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CAVAI · API 设置</title>
+  <link rel="icon" href="/static/brand_logo.png">
+  <link rel="stylesheet" href="/frontend/style.css?v=116">
+</head>
+<body class="settings-page">
+<main class="settings-modal settings-card" aria-labelledby="settingsTitle">
+  <header class="settings-modal-head standalone-heading">
+    <h1 id="settingsTitle">API 设置</h1>
+    <a href="/" class="plain">返回工作台</a>
+  </header>
+    <p class="settings-intro">配置模型 API。专业 Skill 本地优先；开启下方联网发现后，Agent 可在缺少适用方法时搜索公开 GitHub / Hugging Face。模型 API 请求及 Token 在账本中逐笔记录。</p>
+    <label class="settings-label" for="apiFormat">API 协议</label>
+    <select class="settings-input" id="apiFormat">
+      <option value="chat">OpenAI Chat Completions</option>
+      <option value="responses">OpenAI Responses</option>
+    </select>
+    <label class="settings-label" for="apiBaseUrl">API 地址</label>
+    <input class="settings-input" id="apiBaseUrl" type="url" placeholder="https://api.example.com/v1" autocomplete="url">
+    <label class="settings-label" for="apiKey">API Key</label>
+    <input class="settings-input" id="apiKey" type="password" placeholder="粘贴你的 Key；已保存可留空" autocomplete="new-password">
+    <label class="settings-label" for="apiModel">模型名称</label>
+    <input class="settings-input" id="apiModel" type="text" placeholder="服务商提供的模型 ID" autocomplete="off">
+
+    <details class="simple-limit" id="modelCapacitySettings"><summary>模型能力（自动读取，未知时手动填写）</summary>
+    <label class="settings-label" for="modelProfile">模型档案（可选）</label>
+    <input class="settings-input" id="modelProfile" list="modelProfileOptions" autocomplete="off" placeholder="自动识别；中转别名可选实际模型">
+    <datalist id="modelProfileOptions"></datalist>
+    <button class="secondary-btn" id="refreshModelCatalog" type="button">查询公开模型目录</button>
+    <p class="settings-hint" id="modelProfileHint">不改变发送给供应商的模型 ID。无可靠档案时，直接手动填写下方两项。</p>
+    <label class="settings-label" for="contextWindowTokens">模型上下文容量（Token）</label>
+    <input class="settings-input" type="number" id="contextWindowTokens" min="0" max="10000000" step="1" value="0"/>
+    <p class="settings-hint">0 为公开模型目录；未知或自定义别名按服务商实际容量填写。</p>
+    <label class="settings-label" for="maxOutputTokens">单次最大输出容量（Token）</label>
+    <input class="settings-input" id="maxOutputTokens" type="number" min="0" max="10000000" step="1" value="0"/>
+    <p class="settings-hint" id="outputCapacityHint">0 为自动，按公开能力档案规划。输出容量不是实际消耗。</p>
+    <label class="settings-label" for="visionMode">图像输入能力</label>
+    <select class="settings-input" id="visionMode">
+      <option value="auto">自动识别（未知接口仅发送JSON）</option>
+      <option value="text">仅文本 JSON</option>
+      <option value="vision">支持视觉：JSON + CAD视图</option>
+    </select>
+    </details>
+    <div class="simple-limit">
+      <label class="simple-limit-switch" for="skillOnline">
+        <input type="checkbox" id="skillOnline">
+        <span class="simple-switch-track"></span>
+        <span class="simple-limit-title">允许联网发现公开专业 Skill</span>
+      </label>
+      <p class="simple-limit-hint">本地方法不足时，由 Agent 提交抽象专业关键词到 GitHub / Hugging Face。不开启则只用预装及缓存文档。不得搜索私有文件名、坐标、项目要求或密钥；外部脚本不执行。</p>
+    </div>
+    <div class="simple-limit">
+      <label class="simple-limit-switch" for="limitsEnabled">
+        <input type="checkbox" id="limitsEnabled">
+        <span class="simple-switch-track"></span>
+        <span class="simple-limit-title">限制 Token 和请求次数</span>
+      </label>
+      <p class="simple-limit-hint" id="limitHint">关闭：不设用户总预算上限；连续无新结果时自动收尾。</p>
+      <div id="limitsFields" class="limit-fields hidden">
+        <label class="settings-label" for="maxTurnTokens">本次评测最多 Token（估算）</label>
+        <input class="settings-input" id="maxTurnTokens" type="number" min="1000" max="1000000000" step="1000" value="90000">
+        <label class="settings-label" for="maxRequests">本次评测最多 API 请求次数</label>
+        <input class="settings-input" id="maxRequests" type="number" min="1" max="100000" step="1" value="8">
+        <p class="simple-limit-hint">Token 在发送前估算；多轮调用会累计计算，达到你设定的限制就停止，不自动重试。</p>
+      </div>
+    </div>
+    <div class="settings-note" id="settingsNote" role="status">浏览器脚本加载后即可读取和保存 API 设置。</div>
+    <div class="settings-actions">
+      <button class="secondary-btn" id="testApiBtn" type="button" disabled>测试工具闭环</button>
+      <button class="primary-btn" id="saveApiBtn" type="button" disabled>保存设置</button>
+    </div>
+    <div class="settings-footnote">API Key不会返回到网页。请只在本机使用，不要将本地服务暴露到公网。</div>
+</main>
+<script src="/frontend/settings.js?v=116"></script>
+</body>
+</html>

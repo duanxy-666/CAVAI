@@ -23,8 +23,8 @@ SEVERITY={
     "minor":("较低",3),"low":("较低",3),"低":("较低",3),
     "info":("提示",4),"suggestion":("建议",4),
 }
-ORDER={"contradicted":0,"risk":1,"insufficient":2,"supported":3,"optimization":4,"not_applicable":5}
-ADVISORY={"risk":"工程风险","optimization":"优化建议"}
+ORDER={"contradicted":0,"risk":1,"insufficient":2,"supported":3,"optimization":4,"not_applicable":5,"observation":6}
+ADVISORY={"risk":"工程风险","optimization":"优化建议","observation":"测量结论"}
 
 def group_key(row):
     k=row.get("finding_kind","necessary_condition")
@@ -93,6 +93,15 @@ def evidence_summary(row):
         "void_connectivity":(("free_component_count","自由实体分量数",""),("free_volume_mm3","自由体积","mm³")),
         "rigid_path":(("min_sampled_distance_mm","采样最短距离","mm"),("clearance_lower_bound_mm","计算间隙下界","mm"),("poses_checked","实际计算姿态数","")),
     }
+    if m=="topological_tunnels":
+        return f"独立贯通通道 {data['independent_tunnel_count']} 个。欧拉特征 {data['euler_characteristic']}。"+data["scope"]
+    if m=="section_openings":
+        parts=[]
+        for r in data.get("openings",[]):
+            d=r.get("diameter_mm",r.get("fitted_diameter_mm"))
+            if d is not None:
+                parts.append(f"开口 {r['loop_index']} 直径 {d:.6g} mm")
+        return "截面 "+xyz("origin_mm")+" mm，闭合开口 "+str(data["opening_count"])+" 个。"+"，".join(parts)
     if m in metrics:
         fields=[label+" "+format(data[key],".6g")+" "+unit for key,label,unit in metrics[m] if type(data.get(key)) in (int,float)]
         states={"same_free_solid_component":"起终点属于同一自由实体分量","different_separated_components":"起终点自由分量分离",
@@ -122,10 +131,18 @@ def evidence_excerpt(row):
 def engineering_verdict(issues):
     """Aggregate registered judgments, independently of execution coverage."""
     counts={s:sum(group_key(r)==s for r in issues) for s in STATUS}
-    advisories={s:sum(group_key(r)==s for r in issues) for s in ADVISORY}
+    advisories={s:sum(group_key(r)==s for r in issues) for s in ("risk","optimization")}
+    observation_count=sum(group_key(r)=="observation" for r in issues)
     failures=[r for r in issues if group_key(r)=="contradicted"]
     explicit=any(r["basis"]=="user_requirement" for r in failures)
     inferred=any(r["basis"]=="function_hypothesis" for r in failures)
+    observations=[r for r in issues if group_key(r)=="observation" and r["status"]=="supported"]
+    if observations and all(group_key(r)=="observation" for r in issues):
+        headline=observations[0]["title"].rstrip("。")
+        summary="。".join(dict.fromkeys(r["title"].rstrip("。") for r in observations))+"。"
+        if len(observations)!=len(issues):summary+="另有测量口径待核查。"
+        return {"overall_status":"observed","headline":headline,"summary":summary,
+                "counts":counts,"advisory_counts":advisories,"observation_count":observation_count}
     if explicit:
         headline="评测不通过：存在不满足的设计要求"
     elif failures:
@@ -135,17 +152,17 @@ def engineering_verdict(issues):
     summary=headline+"。"
     summary+="已登记 {} 项不满足条件、{} 项待验证、{} 项有证据支持。".format(
         counts["contradicted"],counts["insufficient"],counts["supported"])
-    if any(advisories.values()):
+    if advisories["risk"] or advisories["optimization"]:
         summary+="另有 {} 项工程风险、{} 项优化建议，不计入功能失败或已满足条件。".format(advisories["risk"],advisories["optimization"])
     if failures:
         summary+="关键失败："+"；".join(str(r["title"]) for r in failures[:3])+"。"
     if inferred:
         summary+="基于识别用途的失败结论限于对应功能前提，不代表其他用途均不可行。"
     return {"overall_status":"fail" if failures else "inconclusive",
-            "headline":headline,"summary":summary,"counts":counts,"advisory_counts":advisories}
+            "headline":headline,"summary":summary,"counts":counts,"advisory_counts":advisories,"observation_count":observation_count}
 
 
-def make_document(*,filename,model_id,goal,context,rows,evidence,skills,coverage,status):
+def make_document(*,filename,model_id,goal,context,rows,evidence,skills,coverage,status,stop_reason=""):
     if status not in ("completed","partial"):
         raise ValueError("无效报告执行状态")
     if not rows:raise ValueError("没有已登记工程判断，不能生成正式工程报告")
@@ -168,8 +185,8 @@ def make_document(*,filename,model_id,goal,context,rows,evidence,skills,coverage
     conflicts_between_records=sum("contradicted" in states and "supported" in states for states in groups.values())
     warnings=[]
     contributors=coverage.get("contributing_models",[])
-    if status=="partial":warnings.append("评测流程尚未全部完成；其余范围待核查，不改变已登记的反证判断。")
-    if not context: warnings.append("本轮未登记结构化用途与工作原理；以下结论以各条判断的明确前提为准。")
+    if status=="partial":warnings.append("本次只交付已登记的结果。"+("结束原因："+stop_reason+"。" if stop_reason else "其余范围待核查。"))
+    if not context and verdict["overall_status"]!="observed": warnings.append("本轮未登记结构化用途与工作原理；以下结论以各条判断的明确前提为准。")
     if conflicts_between_records:
         warnings.append(f"{conflicts_between_records} 组同条件、同位置判断同时存在支持与矛盾记录；未擅自合并或消除，需进一步复核。")
     actual_skills=[]
@@ -194,7 +211,14 @@ def make_document(*,filename,model_id,goal,context,rows,evidence,skills,coverage
 
 SECTIONS=(("contradicted","已判定不满足的必要条件"),("risk","工程风险"),
           ("insufficient","待验证条件"),("supported","已有证据支持的条件"),
-          ("optimization","优化建议"),("not_applicable","不适用条件"))
+          ("optimization","优化建议"),("not_applicable","不适用条件"),("observation","测量结论"))
+
+def coverage_text(coverage):
+    if coverage.get("mode")=="on_demand":
+        return "按用户目标调用本地几何工具，实际核查范围见各项证据。"
+    return "几何窗口有响应 {}/{}，自然完成 {}/{}。".format(
+        coverage.get("received",0),coverage.get("total",0),coverage.get("read",0),coverage.get("total",0))
+
 
 def markdown(doc):
     lines=["# CAVAI 工程评测报告",f"模型：{doc['filename']} · {doc['created_at_beijing']}",
@@ -212,13 +236,13 @@ def markdown(doc):
         for r in rows:
             lines.extend([f"### {r['number']:02d}  {r['title']}",r.get("dimension_label","")+" · "+r["status_label"]+" · "+r["basis_label"]+" · "+r["severity_label"],
                 "**位置：** "+(r["location"] or "未定位"),("**必要条件：** " if r.get("finding_kind","necessary_condition")=="necessary_condition" else "**评测事项：** ")+r["condition"],
-                "**判断依据：** "+r["reasoning"],"**功能后果：** "+r["consequence"],
-                "**修改或复核建议：** "+r["recommendation"]])
+                "**判断依据：** "+r["reasoning"]])
+            if r["consequence"]:lines.append("**功能后果：** "+r["consequence"])
+            if r["recommendation"]:lines.append("**修改或复核建议：** "+r["recommendation"])
             for ident in r["evidence_ids"]:
                 lines.append("- "+ident+"："+evidence[ident].get("summary","详见证据 JSON。"))
     lines+=["## 验证边界",doc["notice"],
-        "几何窗口有响应 {}/{}，自然完成 {}/{}。".format(doc["coverage"].get("received",0),
-            doc["coverage"].get("total",0),doc["coverage"].get("read",0),doc["coverage"].get("total",0)),
+        coverage_text(doc["coverage"]),
         "## 附录 · 来源与复核","模型："+doc["model_id"],
         "完整原始测量值、Skill 来源、模型原始正文及历史修订另行保存。"]
     if doc.get("contributing_models"):lines.append("阶段成果来源："+"、".join(doc["contributing_models"]))
@@ -277,7 +301,7 @@ def render_html(doc,preview_path=None):
     {('<p class="meta">已登记判断涉及：'+e("；".join(d["label"]+" "+str(d["registered"])+" 项" for d in doc.get("dimension_counts",[])))+'。未列维度不表示已通过。</p>') if doc.get("dimension_counts") else ''}
     {''.join(groups)}
     <h2>验证范围</h2><section class="panel"><p>{e(doc["notice"])}</p>
-    <p class="muted">输入有响应 {doc["coverage"].get("received",0)}/{doc["coverage"].get("total",0)}；自然完成 {doc["coverage"].get("read",0)}/{doc["coverage"].get("total",0)}。不代表所有几何语义均已验证。</p>
+    <p class="muted">{html.escape(coverage_text(doc["coverage"]))}</p>
     <details><summary>附录：模型来源与专业方法</summary><p>阶段成果来源：{e('、'.join(doc.get("contributing_models") or [doc["model_id"]]))}。不代表独立交叉验证。</p>
     {('<table><thead><tr><th>实际 Skill</th><th>来源</th><th>版本</th><th>使用边界</th></tr></thead><tbody>'+skills+'</tbody></table>') if skills else '<p class="muted">本轮未加载专业 Skill。</p>'}</details>
     <p class="muted">原始模型输出与完整证据在本地报告 JSON 及原始分析档案中独立保存。</p></section>

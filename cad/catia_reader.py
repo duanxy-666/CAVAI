@@ -87,6 +87,22 @@ def _saved_open_copy_same_as_upload(candidate, path: Path) -> bool:
         return False
 
 
+def _native_hints(shape):
+    # Read only scalar dimension display strings exposed by the native object.
+    # ValueAsString preserves the document unit. Never guess units from raw COM floats.
+    raw=_raw(shape); out={}
+    for key in ("Diameter","Radius","Depth","FirstLimit","SecondLimit"):
+        field=_get(raw,key)
+        if field is None:continue
+        if key.endswith("Limit"):
+            field=_get(field,"Dimension")
+        try:
+            value=_get(field,"ValueAsString","value_as_string")
+            if callable(value):value=value()
+            if isinstance(value,str) and value.strip():out[key]=value[:128]
+        except Exception:continue
+    return out
+
 def _read_bodies(part):
     bodies = _items(_get(part, "bodies", "Bodies"))
     output = []
@@ -99,6 +115,7 @@ def _read_bodies(part):
                 "feature_id": "B{:03d}-F{:04d}".format(body_index, feature_index),
                 "name": _name(shape, "Feature_{}".format(feature_index)),
                 "wrapper_type": type(shape).__name__,
+                "native_dimension_hints": _native_hints(shape),
                 "evidence_level": "CATIA feature-tree object; not B-Rep semantic proof",
             })
         output.append({

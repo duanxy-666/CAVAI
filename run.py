@@ -3,11 +3,10 @@ from __future__ import print_function
 
 import argparse
 import sys
+import sysconfig
 import socket
 import threading
 import webbrowser
-
-import uvicorn
 
 
 def port_is_available(host, port):
@@ -100,15 +99,31 @@ def check_agents_model_settings_compatibility():
 def check_cad_geometry_dependencies():
     try:
         import OCP
-        print(" Open CASCADE : installed")
+        from importlib.metadata import version
+        ocp_version = version("cadquery-ocp")
+        print(" Open CASCADE : {}".format(ocp_version))
+        if sys.version_info[:2] == (3, 9) and ocp_version != "7.7.2":
+            print(" WARNING: Python 3.9 expects cadquery-ocp==7.7.2. Reinstall requirements.txt.")
     except Exception as exc:
         print(" Open CASCADE : MISSING - {}".format(exc))
-        print(" Run: python -m pip install -r requirements-catia.txt")
+        print(" Run: python -m pip install --only-binary=cadquery-ocp -r requirements.txt")
 
 def main():
     if sys.version_info < (3, 9):
-        raise SystemExit("CAVAI 0.7.9 需要 Python 3.9 或更新版本。")
-    parser = argparse.ArgumentParser(description="Start CAVAI V0.7.9 local web app.")
+        raise SystemExit("CAVAI 1.1.8 需要 Python 3.9 或更新版本。")
+    if sys.platform == "win32" and not (
+        sys.implementation.name == "cpython"
+        and (3, 9) <= sys.version_info[:2] <= (3, 12)
+        and sysconfig.get_platform() == "win-amd64"
+    ):
+        raise SystemExit(
+            "CAVAI on Windows requires x86-64 CPython 3.9, 3.10, 3.11, or 3.12 "
+            "for the packaged OCP dependency. Run start_windows.bat or use Python 3.9 x64."
+        )
+
+    import uvicorn
+
+    parser = argparse.ArgumentParser(description="Start CAVAI V1.1.8 local web app.")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--open-browser", action="store_true", help="Also open the browser automatically.")
@@ -119,7 +134,7 @@ def main():
 
     print("")
     print("============================================================")
-    print(" CAVAI V0.7.9 - Local CATIA Design Review Agent")
+    print(" CAVAI V1.1.8 - Local CATIA Design Review Agent")
     print("============================================================")
     print(" Project folder : {}".format(__file__))
     print(" Local URL      : {}".format(url))

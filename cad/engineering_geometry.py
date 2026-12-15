@@ -242,12 +242,17 @@ def trace_material(shape,origin,direction,length):
             "scope":"指定有限直线上的材料与空余段；不是整个零件的最小壁厚、全局可达性或流动证明"}
 
 
-def section_properties(shape,origin,normal):
+def material_section(shape,origin,normal):
     origin=_coords(origin);normal=_unit(normal)
     extent=max(math.dist(p,origin) for p in _corners(bbox(shape)))+1.
     plane=gp_Pln(gp_Pnt(*origin),gp_Dir(*normal))
     face=BRepBuilderAPI_MakeFace(plane,-extent,extent,-extent,extent).Face()
     section=_boolean(BRepAlgoAPI_Common,_valid(shape),face)
+    return section,plane,origin,normal
+
+
+def section_properties(shape,origin,normal):
+    section,plane,origin,normal=material_section(shape,origin,normal)
     area,g=_properties(section,area=True)
     result={"measurement":"section_properties","origin_mm":origin,"normal":normal,
             "area_mm2":area,"scope":"选定实体几何并集的指定截面；未假定不同实体已连接，未求解应力或变形"}

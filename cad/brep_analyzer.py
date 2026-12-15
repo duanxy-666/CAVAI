@@ -268,40 +268,23 @@ def _shape_bbox(shape):
 
 def analyze_step_brep(step_path: str, view_output_path: Optional[str] = None) -> Dict[str, Any]:
     try:
-        from OCP.STEPControl import STEPControl_Reader
-        from OCP.IFSelect import IFSelect_RetDone
         from OCP.TopAbs import TopAbs_SOLID, TopAbs_FACE, TopAbs_EDGE
         from OCP.TopExp import TopExp, TopExp_Explorer
         from OCP.TopTools import TopTools_IndexedMapOfShape
         from OCP.TopoDS import TopoDS
         from OCP.BRepGProp import BRepGProp
         from OCP.GProp import GProp_GProps
-        from OCP.Interface import Interface_Static
         import OCP.GeomAbs as geomabs
         import OCP.TopAbs as topabs
     except Exception as exc:
         return {"status": "unavailable", "backend": "OCP", "error": "OCP未安装或导入失败。", "details": str(exc)}
 
-    path = Path(step_path)
-    if not path.exists():
-        return {"status": "error", "backend": "OCP", "error": "STEP文件不存在。"}
+    from cad.spatial_evidence import read_shape
+    path=Path(step_path)
     try:
-        Interface_Static.SetCVal_s("xstep.cascade.unit", "MM")
-    except Exception:
-        pass
-
-    reader = STEPControl_Reader()
-    status = reader.ReadFile(str(path))
-    if status != IFSelect_RetDone:
-        return {"status": "error", "backend": "OCP", "error": "Open CASCADE无法读取STEP文件。"}
-    # Same explicit millimetre target for the legacy and exact geometry.
-    if hasattr(reader, 'SetSystemLengthUnit'):
-        reader.SetSystemLengthUnit(1.0)
-    if not reader.TransferRoots():
-        return {"status": "error", "backend": "OCP", "error": "STEP文件没有可转移的几何根节点。"}
-    shape = reader.OneShape()
-    if shape.IsNull():
-        return {"status": "error", "backend": "OCP", "error": "STEP中没有有效形状。"}
+        shape=read_shape(step_path)
+    except Exception as exc:
+        return {"status":"error","backend":"OCP","error":str(exc)[:220]}
 
     face_map = TopTools_IndexedMapOfShape()
     edge_map = TopTools_IndexedMapOfShape()
@@ -422,6 +405,11 @@ def analyze_step_brep(step_path: str, view_output_path: Optional[str] = None) ->
         result["feature_graph"] = build_feature_graph(result)
     except Exception as exc:
         result["feature_graph"] = {"status": "error", "error": type(exc).__name__ + ': ' + str(exc)[:180]}
+    try:
+        from cad.semantic_index import rotary_sections
+        result["rotary_sections"] = rotary_sections(result)
+    except Exception as exc:
+        result["rotary_sections"] = {"status":"unavailable","reason":str(exc)[:120]}
     if view_output_path:
         try:
             from cad.model_views import render_four_views

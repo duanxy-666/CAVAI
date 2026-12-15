@@ -6,8 +6,11 @@ window are exact originals, never substituted by guessed geometry.
 Local JSON is authoritative; compact global context is a projection,
 explicitly not the full source. No reverse model generation.
 """
+from functools import cached_property
 from collections import defaultdict, deque
 import json
+import math
+import os
 from cad.geometry_transport import encode,size,digest,input_tokens
 from agent.token_budget import TokenCounter
 
@@ -85,7 +88,8 @@ def restore(records):
     return get(())
 
 class CADDocument:
-    def __init__(self,data,settings,counter=None,overhead_tokens=0,prompt_cost=None):
+    def __init__(self,data,settings,counter=None,overhead_tokens=0,prompt_cost=None,*,demand_driven=False):
+        self.demand_driven=demand_driven
         self.data=data
         self.sha=digest(data)
         self.g=data.get("geometry") or {}
@@ -99,18 +103,34 @@ class CADDocument:
                        if f.get("face_id") in self.legacy}
         self.edge_ids={self.legacy[e["edge_id"]]:e for e in self.g.get("edges",[])
                        if e.get("edge_id") in self.legacy}
-        self.adjacency=defaultdict(set)
-        for edge,faces in (self.t.get("edge_to_faces") or {}).items():
-            for f in faces:
-                self.adjacency[f].update(x for x in faces if x!=f)
         self.counter=counter or TokenCounter(settings)
         self.capacity_tokens=input_tokens(settings)
         self.overhead_tokens=overhead_tokens
         self.prompt_cost=prompt_cost
-        # bounds denotes local text-token capacity after static SDK overhead.
-        self.bounds=self.counter.raw_limit(self.capacity_tokens)-self.overhead_tokens
+        # Do not consume the full advertised input context on the first
+        # request: retain space for subsequent tool results and work memory.
+        # Source fidelity is unaffected; exact records remain locally owned.
+        try:
+            fill=float(os.environ.get("CAVAI_WINDOW_FILL_RATIO","0.90"))
+        except ValueError:
+            raise ValueError("CAVAI_WINDOW_FILL_RATIO 必须是 0.6 至 1.0 的小数")
+        if not math.isfinite(fill) or not 0.6<=fill<=1.0:
+            raise ValueError("CAVAI_WINDOW_FILL_RATIO 必须是 0.6 至 1.0 的小数")
+        self.window_fill_ratio=fill
+        # bounds denotes the effective locally planned request input budget.
+        self.bounds=self.raw_available()
         if self.bounds<=0:raise ValueError("指令和工具定义已占满模型输入容量")
-        self.overview=self.global_geometry()
+        if demand_driven:
+            self.frame=self.task_overview()
+            unit={"id":"REVIEW","kind":"task_review","source_sha256":self.sha,"face_ids":[],
+                  "overview":self.frame}
+            self.units=[unit]
+            self.unit_map={"REVIEW":unit}
+            return
+        self.adjacency=defaultdict(set)
+        for faces in (self.t.get("edge_to_faces") or {}).values():
+            for f in faces:
+                self.adjacency[f].update(x for x in faces if x!=f)
         self.overview_complete=False
         self.frame=self.coarse_geometry()
         self.groups=self.face_groups()
@@ -129,7 +149,9 @@ class CADDocument:
                                   "current_exact_geometry":unit,"feature_groups":self.groups_for(unit)})
 
     def raw_available(self):
-        return self.counter.raw_limit(self.capacity_tokens)-self.overhead_tokens
+        planned=math.floor(self.capacity_tokens*self.window_fill_ratio)
+        available=self.counter.raw_limit(planned)-self.overhead_tokens
+        return min(available,self.counter.raw_limit(8500)) if self.demand_driven else available
 
     def fits(self,unit):
         return self.text_cost(unit)<=self.raw_available()
@@ -147,7 +169,27 @@ class CADDocument:
             "solids":self.overview["solids"],
             "source_access":{"geometry":"read_geometry","directory":"read_global_geometry"}}
 
-    def global_geometry(self):
+    def task_overview(self):
+        geo=self.g
+        def fields(row,keys):
+            return {key:row[key] for key in keys if key in row}
+        planar=sorted((f for f in geo.get("faces",[]) if f.get("surface_type")=="plane"),
+                      key=lambda f:f.get("area") or 0,reverse=True)
+        groups=(geo.get("rotary_sections") or {}).get("groups",[])
+        return {
+            "format":geo.get("source_format") or self.data.get("document_type"),
+            "unit":geo.get("coordinate_unit","mm"),"bounds":geo.get("bounding_box_mm"),
+            "counts":fields(geo,("solid_count","face_count","edge_count","face_type_counts","hole_candidate_count")),
+            "solids":[fields(s,("solid_id","volume","bounding_box_mm")) for s in geo.get("solids",[])[:4]],
+            "largest_planar_faces":[fields(f,("face_id","area","center_of_mass","normal")) for f in planar[:8]],
+            "rotary_group_count":len(groups),
+            "validity":geo.get("local_rules",[]),
+            "limitations":self.data.get("source_limitations",[])[:4],
+            "scope":"定位摘要。面和实体仅列样例；全部几何可本地查询。孔候选数量不能当作总孔数。"
+        }
+
+    @cached_property
+    def overview(self):
         # Column tables are readable numeric CAD data. All original
         # non-projected values are in owned source records, not dropped.
         faces=[];edges=[];vertices=[]
@@ -174,7 +216,7 @@ class CADDocument:
             "unit":self.g.get("coordinate_unit","mm"),"bounds":self.g.get("bounding_box_mm"),
             "counts":{k:self.g.get(k) for k in ("solid_count","face_count","edge_count","face_type_counts","hole_candidate_count")},
             "solids":[{k:s.get(k) for k in ("solid_id","volume","bounding_box_mm","center_of_mass","face_count")} for s in self.g.get("solids",[])],
-            "features":graph.get("features",[]),"relations":graph.get("relationships",[]),
+            "rotary_sections":self.g.get("rotary_sections",{}),"features":graph.get("features",[]),"relations":graph.get("relationships",[]),
             "faces":{"columns":["node","face","solids","surface","center","bbox","area","normal","axis_origin","axis_direction","radius","orientation","loops[wire,role,edges]"],
                      "rows":faces} if faces else self.g.get("faces",[]),
             "edges":{"columns":["node","edge","curve","length","vertices","center","endpoints","incident_faces"],"rows":edges} if edges else self.g.get("edges",[]),
@@ -250,6 +292,7 @@ class CADDocument:
         return [f for g in self.groups for f in g["faces"]]
 
     def groups_for(self,unit):
+        if not unit.get("face_ids"):return []
         ids=sorted({self.group_by_face[f] for f in unit.get("face_ids",[]) if f in self.group_by_face})
         selected=set(unit.get("face_ids",[]))
         return [{"id":gid,"feature_ids":self.group_map[gid]["feature_ids"],
@@ -393,5 +436,6 @@ class CADDocument:
             for u in self.units]
 
     def reconstruct(self):
+        if self.demand_driven:return self.data
         if len(self.units)==1 and self.units[0]["kind"]=="full":return self.units[0]["data"]
         return restore(r for u in self.units for r in u["owned"])

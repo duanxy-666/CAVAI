@@ -23,7 +23,7 @@ WORKSPACE_DIR = ROOT / 'data' / 'workspaces'
 EVIDENCE_DIR = ROOT / 'data' / 'evidence'
 REPORT_DIR = ROOT / 'data' / 'reports'
 ID_PATTERN = re.compile(r'[0-9a-f]{32}\Z')
-CAD_SUFFIXES = {'.catproduct', '.catpart', '.step', '.stp'}
+CAD_SUFFIXES = {'.catproduct', '.catpart', '.step', '.stp', '.stl'}
 _LOCK = threading.RLock()
 _RUNNING = set()
 
@@ -232,7 +232,7 @@ def save_turn(session_id: str, mode: str, user_text: str, result: dict,
             {'role': 'user', 'content': str(user_text), 'mode': mode, 'at': now},
             {'role': 'assistant', 'content': str(result.get('reply') or '')[:22000],
              'mode': mode, 'at': now, 'report_id': report_id,
-             'status': (result.get('usage') or {}).get('status'),
+             'status': (result.get('usage') or {}).get('status'), 'trace_id':result.get('turn_id'), 'usage':result.get('usage'),
              'review_result':result.get('review_result')},
         ])
         # Long local transcript is okay; the cloud prompt remains bounded.

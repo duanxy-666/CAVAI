@@ -1,0 +1,47 @@
+# Local secrets (keep the example only)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local user data, settings, CAD uploads, logs and reports
+/data/
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*.sqlite3-journal
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.db-wal
+*.db-shm
+*.log
+*.jsonl
+*_four_views.jpg
+*_review_source.step
+*_review_source.brep
+
+# Python environments and generated files
+__pycache__/
+*.py[cod]
+.venv/
+.venv-*/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+*.egg-info/
+build/
+dist/
+
+# IDE / OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

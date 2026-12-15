@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from agent.sdk_agent import run_review, run_intent
-from agent import live_progress
+from agent import live_progress,timeline
 from agent.model_capabilities import detect_model_capabilities
 from cad.format_router import inspect_model
 from cad.evidence_store import save_inspection_evidence
@@ -39,13 +39,13 @@ STATIC_DIR = ROOT / "static"
 for folder in (UPLOAD_DIR, REPORT_DIR):
     folder.mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(title="CAVAI", version="0.7.9")
+app = FastAPI(title="CAVAI", version="1.1.8")
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR)), name="frontend")
 
 UPLOADS: Dict[str, Dict[str, Any]] = {}
 
-ALLOWED_EXTENSIONS = {".catpart", ".catproduct", ".step", ".stp", ".zip"}
+ALLOWED_EXTENSIONS = {".catpart", ".catproduct", ".step", ".stp", ".stl", ".zip"}
 
 
 class ChatRequest(BaseModel):
@@ -81,6 +81,8 @@ def safe_extract_zip(zip_path: Path, destination: Path) -> List[Path]:
     extracted: List[Path] = []
     destination_resolved = destination.resolve()
     with zipfile.ZipFile(zip_path, "r") as archive:
+        if len(archive.infolist())>5000 or sum(m.file_size for m in archive.infolist())>2*1024**3:
+            raise HTTPException(status_code=413,detail="压缩包超过本机解压上限（5000 项或 2 GiB）。")
         for member in archive.infolist():
             if member.is_dir():
                 continue
@@ -93,8 +95,19 @@ def safe_extract_zip(zip_path: Path, destination: Path) -> List[Path]:
 
 
 @app.get("/", response_class=HTMLResponse)
+@app.get("/advanced", response_class=HTMLResponse)
 def home():
-    return FileResponse(FRONTEND_DIR / "index.html")
+    return FileResponse(FRONTEND_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+@app.get("/settings", response_class=HTMLResponse)
+def settings_page():
+    return FileResponse(FRONTEND_DIR / "settings.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/traces/{trace_id}")
+def trace_rows(trace_id: str, after: int=0):
+    return timeline.snapshot(trace_id,after) or {"rows":[],"rev":0,"done":False,"missing":True}
+
 
 
 @app.get("/api/health")
@@ -107,11 +120,11 @@ def health():
     return {
         "ok": True,
         "app": "CAVAI",
-        "version": "0.7.9",
-        "python_note": "Python 3.9 compatible; openai-agents==0.8.4",
+        "version": "1.1.8",
+        "python_note": "Windows: CPython 3.9–3.12 x64; Python 3.9 uses OCP 7.7.2; openai-agents==0.8.4",
         "llm_configured": public_settings()["configured"],
         "llm_model": public_settings()["model"],
-        "catia_adapter": "CATIA COM + OCP; STEP direct OCP",
+        "catia_adapter": "CATIA COM + OCP; STEP direct OCP; STL faceted solid",
         "agent_runtime": "OpenAI Agents SDK Runner",
         "agent_sdk_expected_version": "0.8.4",
         "agent_sdk_installed_version": sdk_version,
@@ -263,7 +276,7 @@ def usage_download():
     ledger = usage_ledger.LEDGER_PATH
     if not ledger.exists():
         raise HTTPException(status_code=404, detail="还没有产生API调用日志。")
-    return FileResponse(ledger, media_type="application/x-ndjson", filename="CAVAI_0.7.9_Token_Ledger.jsonl")
+    return FileResponse(ledger, media_type="application/x-ndjson", filename="CAVAI_1.1.8_Token_Ledger.jsonl")
 
 
 @app.get("/api/reports/{report_id}/download")
@@ -393,7 +406,7 @@ async def upload_model(file: UploadFile = File(...)):
     if suffix not in ALLOWED_EXTENSIONS:
         raise HTTPException(
             status_code=400,
-            detail="目前支持 .CATPart、.CATProduct、.STEP/.STP 和包含模型的 .ZIP。"
+            detail="目前支持 .CATPart、.CATProduct、.STEP/.STP、.STL 和包含模型的 .ZIP。"
         )
 
     file_id = uuid.uuid4().hex
@@ -422,7 +435,7 @@ async def upload_model(file: UploadFile = File(...)):
         except zipfile.BadZipFile:
             shutil.rmtree(session_dir, ignore_errors=True)
             raise HTTPException(status_code=400, detail="上传文件不是有效ZIP。")
-        cad_files = [p for p in extracted if p.suffix.lower() in {".catproduct", ".catpart", ".stp", ".step"}]
+        cad_files = [p for p in extracted if p.suffix.lower() in ws_store.CAD_SUFFIXES]
         products = [p for p in cad_files if p.suffix.lower() == ".catproduct"]
         primary_document = products[0] if products else (cad_files[0] if cad_files else None)
         extracted_files = [str(p.relative_to(session_dir)) for p in cad_files]
@@ -431,7 +444,7 @@ async def upload_model(file: UploadFile = File(...)):
 
     if primary_document is None:
         shutil.rmtree(session_dir, ignore_errors=True)
-        raise HTTPException(status_code=400, detail="ZIP中没有找到CATPart、CATProduct或STEP文件。")
+        raise HTTPException(status_code=400, detail="ZIP中没有找到CATPart、CATProduct、STEP 或 STL 文件。")
 
     UPLOADS[file_id] = {
         "file_id": file_id,
@@ -480,8 +493,9 @@ def _ensure_model_inspection(upload: Dict[str, Any]) -> Dict[str, Any]:
     """Run expensive local CAD inspection once; never call an external model API."""
     from agent.review_work import file_hash
     source_hash=file_hash(upload.get("path"))
+    from cad.format_router import measurement_path
     cad_path=Path(upload["path"])
-    spatial_path=cad_path if cad_path.suffix.lower() in (".step",".stp") else cad_path.parent/(cad_path.stem+"_review_source.step")
+    spatial_path=measurement_path(cad_path)
     spatial_hash=file_hash(spatial_path)
     identity=(source_hash,spatial_hash)
     if "inspection" in upload and upload.get("_inspection_identity")!=identity:
@@ -490,7 +504,7 @@ def _ensure_model_inspection(upload: Dict[str, Any]) -> Dict[str, Any]:
         cached = ws_store.load_cached_inspection(upload)
         if cached is not None and (cached.get("geometry") or {}).get("measurement_source_sha256")!=spatial_hash:
             cached=None
-        if cached is not None and cad_path.suffix.lower() not in (".step",".stp") and not spatial_hash:
+        if cached is not None and not spatial_hash:
             cached=None
         if cached is not None:
             upload['inspection'] = cached
@@ -608,13 +622,20 @@ def chat(request: ChatRequest):
     if not ws_store.begin_session_run(session_id):
         raise HTTPException(status_code=409, detail='此会话正在评测中，已阻止重复付费请求')
 
+    trace_open=False
     try:
         if not ws_store.claim_trace(trace_id,session_id):
             raise HTTPException(status_code=409,detail='该评测请求已提交，已阻止重复调用API。')
+        trace_open=timeline.begin(trace_id,get_llm_settings().get("api_key",""))
+        if not trace_open:
+            raise HTTPException(409,detail="追踪 ID 已使用")
+        timeline.mark(trace_id,"start","读取评审任务",dict(file_id=file_id,mode=request.mode,message=request.message),dict(session_id=session_id),note=upload.get("filename",""))
         live_progress.begin(trace_id, '已收到本次识别/续评任务' if request.mode == 'continue' else '已收到本次识别/评测任务')
         if 'inspection' not in upload:
             live_progress.event(trace_id, 'cad', '检查本机模型几何缓存', '优先使用既有B-Rep证据，避免重复解析或重新上传')
+        span=timeline.start(trace_id,"cad","获取 CAD 几何",dict(file_id=file_id,cached="inspection" in upload))
         inspection = _ensure_model_inspection(upload)
+        timeline.end(trace_id,span,_brief_inspection(inspection),"ok" if (inspection.get("geometry") or {}).get("status")=="ok" else "error",inspection.get("error") or "")
         geometry = (inspection or {}).get('geometry') or {}
         if inspection.get('status') == 'ok' and geometry.get('status') == 'ok':
             live_progress.event(trace_id, 'cad', '本地几何解析完成 · 已就绪',
@@ -642,15 +663,9 @@ def chat(request: ChatRequest):
                                 upload=upload, inspection=inspection, trace_id=trace_id,
                                 report_context=continuation)
         else:
-            prior_state=session.get('engineering_state') or {}
-            if prior_state.get('stop_reason') and prior_state.get('review_goal')==request.message:
-                result=run_review(message=request.message,history=history,
-                    upload=upload,inspection=inspection,trace_id=trace_id,
-                    report_context={'engineering_state':prior_state,'workspace_id':session_id})
-            else:
-                result = run_review(message=request.message, history=history,
-                                    upload=upload, inspection=inspection, trace_id=trace_id,
-                                    report_context={'engineering_state':prior_state,'workspace_id':session_id})
+            result = run_review(message=request.message, history=history, upload=upload,
+                                inspection=inspection, trace_id=trace_id,
+                                report_context={'engineering_state':prior_state,'workspace_id':session_id})
 
         history_error = None
         if result.get('report_id') and ws_store.valid_id(result['report_id']):
@@ -699,6 +714,14 @@ def chat(request: ChatRequest):
             'mode': request.mode, 'turn_id': result.get('turn_id'), 'usage': result.get('usage'),
         }
         final_status=(result.get('usage') or {}).get('status')
+        stopped=live_progress.stop_requested(trace_id) and final_status!="completed"
+        timeline.mark(trace_id,"finish","已停止评审" if stopped else {"completed":"本轮评审完成","partial":"部分完成","incomplete":"本轮未完成"}.get(final_status,"评审中止"),
+            output=dict(usage=result.get("usage"),report_id=result.get("report_id")),
+            status="stopped" if stopped else "ok" if final_status=="completed" else "warning" if final_status in ("partial","incomplete") else "error",
+            note=(result.get('usage') or {}).get('stop_reason') or str(result.get('reply') or '')[:220])
+        trace_open=False
+        if not timeline.close(trace_id):
+            response_payload["trace_error"]="未能保存执行记录，请检查磁盘及目录权限"
         live_progress.set_result(trace_id,response_payload)
         if final_status=='completed':
             live_progress.finish(trace_id,'completed','评测运行结束，结果已保存')
@@ -718,6 +741,7 @@ def chat(request: ChatRequest):
         live_progress.finish(trace_id, 'failed', reason)
         raise HTTPException(status_code=500, detail='本地会话处理失败：'+reason)
     finally:
+        if trace_open:timeline.close(trace_id,"评审意外中断")
         ws_store.end_session_run(session_id)
 
 
@@ -731,6 +755,31 @@ def get_model_preview(file_id: str):
     if not preview.is_file() or preview.resolve().parent != Path(upload['path']).resolve().parent:
         raise HTTPException(status_code=404, detail='尚未成功生成模型四视图')
     return FileResponse(preview, media_type='image/jpeg', filename='CAVAI_CAD_Four_Views.jpg')
+
+
+@app.get("/api/models/{file_id}/mesh")
+def get_model_mesh(file_id: str):
+    from agent.review_work import file_hash
+    from cad.format_router import measurement_path
+    from cad.model_views import face_mesh
+    upload=_get_upload(file_id)
+    if not upload:
+        raise HTTPException(404,"模型文件不存在")
+    inspection=_ensure_model_inspection(upload)
+    geometry=inspection.get("geometry") or {}
+    if geometry.get("status")!="ok":
+        raise HTTPException(422,geometry.get("error") or "模型几何未解析")
+    path=measurement_path(upload["path"])
+    sha=file_hash(path)
+    if not sha or sha!=geometry.get("measurement_source_sha256"):
+        raise HTTPException(409,"几何源已改变，请重新打开模型")
+    try:
+        payload=face_mesh(path)
+    except (OSError,ValueError,RuntimeError) as exc:
+        raise HTTPException(422,str(exc)[:220]) from exc
+    if file_hash(path)!=sha:
+        raise HTTPException(409,"生成视图时几何源发生变化")
+    return {**payload,"sha":sha,"preview_available":bool(upload.get("auto_view_path"))}
 
 
 @app.get("/api/models/{file_id}/geometry")

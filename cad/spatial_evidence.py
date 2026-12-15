@@ -12,13 +12,21 @@ def _coords(value):
         raise ValueError("坐标不合法")
     return out
 
-def read_shape(step_path):
+def read_shape(source_path):
     from OCP.STEPControl import STEPControl_Reader
     from OCP.IFSelect import IFSelect_RetDone
     from OCP.Interface import Interface_Static
-    path = Path(step_path or "")
+    path = Path(source_path or "")
     if not path.is_file():
-        raise ValueError("没有可用的本地 STEP 几何源，请重新导入模型")
+        raise ValueError("没有可用的本地几何源，请重新导入模型")
+    if path.suffix.lower()==".brep":
+        from OCP.BRep import BRep_Builder
+        from OCP.BRepTools import BRepTools
+        from OCP.TopoDS import TopoDS_Shape
+        shape=TopoDS_Shape()
+        if not BRepTools.Read_s(shape,str(path),BRep_Builder()) or shape.IsNull():
+            raise ValueError("无法读取当前本地 B-Rep 几何源")
+        return shape
     try:
         Interface_Static.SetCVal_s("xstep.cascade.unit", "MM")
     except Exception:

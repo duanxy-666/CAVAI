@@ -1,10 +1,14 @@
 # 检查当前 Python 环境及项目所需依赖的可用情况。
 from __future__ import print_function
 import sys
+import sysconfig
 from importlib import import_module
 from importlib.metadata import version, PackageNotFoundError
 
 print("Python:", sys.version.split()[0], "|", sys.executable)
+print("Platform:", sysconfig.get_platform())
+if sys.version_info[:2] == (3, 9):
+    print("Python 3.9 target: cadquery-ocp==7.7.2; Windows requires win-amd64.")
 for name in ("openai-agents", "openai", "httpx", "fastapi", "cadquery-ocp"):
     try:
         print(name + ":", version(name))

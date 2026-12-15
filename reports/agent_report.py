@@ -18,20 +18,22 @@ def save_agent_markdown(*, markdown: str, filename: str, file_id: str,
                         geometry_fact_ids: list, usage: dict, status: str = 'completed',
                         task_state: dict = None, geometry_partition_state: dict = None,
                         review_context: dict = None, evidence: dict = None,
-                        skill_records: dict = None, goal: str="", preview_path=None) -> Dict[str, Any]:
+                        skill_records: dict = None, goal: str="", preview_path=None,
+                        requirement_ledger=None) -> Dict[str, Any]:
     original=(markdown or "").strip()
-    if not original:raise ValueError("模型没有实际返回，不能生成报告")
+    if not original and status!="partial":raise ValueError("模型没有实际返回正文，不能生成完整报告")
     rows=(task_state or {}).get("findings") or []
     context=review_context or {}
     facts=evidence or {}
     doc=make_document(filename=filename,model_id=model_id,goal=goal,context=context,
         rows=rows,evidence=facts,skills=skill_records or {},coverage=geometry_partition_state or {},
-        status=status)
+        status=status,stop_reason=usage.get("stop_reason",""))
     ident=uuid.uuid4().hex
     content=render_markdown(doc)
     requirements=[{"requirement":f["condition"],"status":{"supported":"pass","contradicted":"fail",
         "insufficient":"not_checked","not_applicable":"not_applicable"}[f["status"]],
-        "evidence":", ".join(f["evidence_ids"]),"reasoning":f["reasoning"]}
+        "evidence":", ".join(f["evidence_ids"]),"reasoning":f["reasoning"],
+        "source_requirement_ids":f.get("requirement_ids",[])}
         for f in rows if f["basis"]=="user_requirement" and f.get("finding_kind","necessary_condition")=="necessary_condition"]
     findings=[{"title":f["title"],"severity":f.get("severity","unspecified"),
         "detail":f["reasoning"]+"；"+f["consequence"],"status":f["status"],"basis":f["basis"],
@@ -39,7 +41,7 @@ def save_agent_markdown(*, markdown: str, filename: str, file_id: str,
         "finding_kind":f.get("finding_kind","necessary_condition")} for f in rows
         if f["status"] in ("contradicted","insufficient") or f.get("finding_kind","necessary_condition")!="necessary_condition"]
     ref_ids={e for f in doc["issues"] for e in f["evidence_ids"]}|set(context.get("evidence_ids",[]))
-    payload={"report_id":ident,"title":doc["title"],"created_at":datetime.now(timezone.utc).isoformat(),
+    payload={"requirement_ledger":requirement_ledger,"report_id":ident,"title":doc["title"],"created_at":datetime.now(timezone.utc).isoformat(),
         "created_at_beijing":doc["created_at_beijing"],"report_source":"harness_structured_output",
         "report_status":status,"overall_status":doc["overall_status"],"summary":doc["summary"],
         "markdown_report":content,"model_markdown_original":original,"report_document":doc,
@@ -51,8 +53,10 @@ def save_agent_markdown(*, markdown: str, filename: str, file_id: str,
         "queried_evidence_ids":sorted(set(geometry_fact_ids)),"usage":usage,
         "task_state":task_state or {},"geometry_partition_state":geometry_partition_state or {}}
     REPORT_DIR.mkdir(parents=True,exist_ok=True)
-    artifacts={".md":content,".html":render_html(doc,preview_path),
-        ".original.md":original+"\n",".json":json.dumps(payload,ensure_ascii=False,indent=2)}
+    rendered=render_html(doc,preview_path)
+    artifacts={".md":content,".html":rendered,
+        ".json":json.dumps(payload,ensure_ascii=False,indent=2)}
+    if original:artifacts[".original.md"]=original+"\n"
     try:
         for ext,text in artifacts.items():
             (REPORT_DIR/(ident+ext+".tmp")).write_text(text,encoding="utf-8")
